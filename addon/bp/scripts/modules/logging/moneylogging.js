@@ -81,6 +81,8 @@ export const MONEY_LOG_EVENT = Object.freeze({
 let activeEntityCache = undefined;
 let activeLocationCache = undefined;
 let activeDimensionIdCache = undefined;
+let pendingJobBatchCache;
+let historyPageCache;
 
 let safetyBlocked = false;
 let deathRecoveryInProgress = false;
@@ -477,6 +479,11 @@ function normalizeDimensionIdForLookup(id) {
 }
 
 function rememberActiveEntity(entity) {
+    if (activeEntityCache !== entity) {
+        pendingJobBatchCache = undefined;
+        historyPageCache = undefined;
+    }
+
     activeEntityCache = entity;
 
     try {
@@ -497,6 +504,8 @@ function forgetActiveEntity() {
     activeEntityCache = undefined;
     activeLocationCache = undefined;
     activeDimensionIdCache = undefined;
+    pendingJobBatchCache = undefined;
+    historyPageCache = undefined;
 }
 
 function loadDeadStorageQuarantine() {
@@ -794,6 +803,7 @@ function createActiveShard(player) {
     entity.setDynamicProperty(E_LAST_RECORD_ID, firstRecordId - 1);
     entity.setDynamicProperty(E_PAGE_COUNT, 0);
     entity.setDynamicProperty(E_JOB_BATCH_STATE, undefined);
+    pendingJobBatchCache = undefined;
     entity.setDynamicProperty(E_SEALED, false);
 
     world.setDynamicProperty(W_ACTIVE_OPEN, true);
@@ -1706,12 +1716,21 @@ function loadJobBatchState(entity) {
     const raw = entity.getDynamicProperty(E_JOB_BATCH_STATE);
 
     if (raw === undefined || raw === "") {
+        pendingJobBatchCache = undefined;
+
         return emptyJobBatchState();
     }
 
     if (typeof raw !== "string") {
+        pendingJobBatchCache = undefined;
         throw new Error("JOB_REWARD batch state is not a string.");
     }
+
+    if (pendingJobBatchCache?.entity === entity && pendingJobBatchCache.raw === raw) {
+        return pendingJobBatchCache.state;
+    }
+
+    pendingJobBatchCache = undefined;
 
     let state;
 
@@ -1724,6 +1743,8 @@ function loadJobBatchState(entity) {
     if (!state || state.version !== 1 || !Array.isArray(state.players)) {
         throw new Error("JOB_REWARD batch state schema is invalid.");
     }
+
+    pendingJobBatchCache = { entity, raw, state };
 
     return state;
 }
@@ -1747,33 +1768,54 @@ function nextJobBatchId(entity, timestamp = Date.now()) {
 
 function persistedJobBatchIds(entity) {
     const ids = new Set();
+    const previousPages = historyPageCache?.entity === entity ? historyPageCache.pages : [];
+    const nextPages = [];
 
-    for (const page of readPages(entity)) {
-        for (const line of page.split("\n")) {
-            if (!line) continue;
+    for (const [index, raw] of readPages(entity).entries()) {
+        let cached = previousPages[index];
 
-            let record;
+        if (cached?.raw !== raw) {
+            // History pages normally grow by appending complete records.
+            // If existing content changed, reparse the entire page instead.
+            const appended = cached && cached.raw.endsWith("\n") && raw.startsWith(cached.raw);
 
-            try {
-                record = JSON.parse(line);
-            } catch {
-                throw new Error("Could not parse an existing record while checking JOB batch IDs.");
+            const pageIds = appended ? new Set(cached.ids) : new Set();
+            const text = appended ? raw.slice(cached.raw.length) : raw;
+
+            for (const line of text.split("\n")) {
+                if (!line) continue;
+
+                let record;
+
+                try {
+                    record = JSON.parse(line);
+                } catch {
+                    throw new Error("Could not parse an existing record while checking JOB batch IDs.");
+                }
+
+                if (!Array.isArray(record) || record[2] !== MONEY_LOG_EVENT.JOB_REWARD) {
+                    continue;
+                }
+
+                const payload = record[3];
+                const batchId = Array.isArray(payload) ? payload[10] : undefined;
+
+                if (typeof batchId === "string" && batchId.length > 0) {
+                    pageIds.add(batchId);
+                }
             }
 
-            if (!Array.isArray(record) || record[2] !== MONEY_LOG_EVENT.JOB_REWARD) {
-                continue;
-            }
+            cached = { raw, ids: pageIds };
+        }
 
-            const payload = record[3];
+        nextPages.push(cached);
 
-            // Payload order: identity, name, job, action, source, quantity, amount, balanceAfter, batchStartedAt, batchEndedAt, batchId.
-            const batchId = Array.isArray(payload) ? payload[10] : undefined;
-
-            if (typeof batchId === "string" && batchId.length > 0) {
-                ids.add(batchId);
-            }
+        for (const batchId of cached.ids) {
+            ids.add(batchId);
         }
     }
+
+    historyPageCache = { entity, pages: nextPages };
 
     return ids;
 }
@@ -2113,6 +2155,9 @@ function queuePersistentJobReward(payload, options = {}) {
 
         let state = loadJobBatchState(entity);
 
+        // Detach the cached state before modifying it.
+        pendingJobBatchCache = undefined;
+
         // The oldest pending player's reward sets the deadline for the whole batch.
         const oldest = oldestPendingJobBatchStart(state);
 
@@ -2169,7 +2214,9 @@ function queuePersistentJobReward(payload, options = {}) {
         }
 
         // Persist the compact pending state on each reward so a block break does not need its own history row.
+        pendingJobBatchCache = undefined;
         entity.setDynamicProperty(E_JOB_BATCH_STATE, raw);
+        pendingJobBatchCache = { entity, raw, state };
 
         // Count the pending property toward the shard size limit.
         const bytes = entity.getDynamicPropertyTotalByteCount();

@@ -20,7 +20,7 @@ export function getMoneyPersonalDefaults() {
         hud: true,
         notifications: true,
         duration: 3,
-        position: "Top right",
+        position: "Bottom right",
         sound: true,
         compact: false,
     };
