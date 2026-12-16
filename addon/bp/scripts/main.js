@@ -27,6 +27,7 @@ import { registerShopCommand } from "./commands/shop.js";
 import { registerMoneySettingsCommand } from "./commands/moneysettings.js";
 import { registerMoneyHelpCommand } from "./commands/moneyhelp.js";
 import { registerJobCommand } from "./commands/job.js";
+import { registerBountyCommand } from "./commands/bounty.js";
 import { registerAhCommand } from "./commands/ah.js";
 import { initializeMoneyLogging, logPlayerJoin } from "./modules/logging/moneylogging.js";
 
@@ -215,4 +216,5 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
     registerMoneyHelpCommand(customCommandRegistry);
     registerJobCommand(customCommandRegistry);
     registerAhCommand(customCommandRegistry);
+    registerBountyCommand(customCommandRegistry);
 });

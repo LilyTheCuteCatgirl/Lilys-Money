@@ -171,6 +171,7 @@ test("main links the pack, registers commands, installs form layouts and saves a
         "moneyhelp",
         "job",
         "ah",
+        "bounty",
     ];
     assert.deepEqual(commands.sort(), expected.map((name) => "lilymoney:" + name).sort());
     const { ActionFormData, ModalFormData } = await load("node_modules/@minecraft/server-ui/index.js");

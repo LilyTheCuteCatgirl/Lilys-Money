@@ -4,7 +4,15 @@ import { pages, ROOT } from "../../addon/bp/scripts/modules/settings/pages.js";
 
 const expected = {
     "Lily's Money - Settings": ["Personal Settings", "Server Settings"],
-    "Personal Settings": ["HUD & Appearance", "Notifications", "Sounds", "Number Formatting", "Shop Purchases", "Auction House", "Payment Requests"],
+    "Personal Settings": [
+        "HUD & Appearance",
+        "Notifications",
+        "Sounds",
+        "Number Formatting",
+        "Shop Purchases",
+        "Auction House",
+        "Payment Requests",
+    ],
     "HUD & Appearance": ["Basic HUD Settings", "HUD Theme & Effects"],
     Notifications: ["General Notifications", "Notification Categories", "Notification Details"],
     Sounds: ["General Sound Settings", "Sound Events"],
@@ -13,6 +21,7 @@ const expected = {
         "Default Player Settings",
         "Shop Settings",
         "Auction House Settings",
+        "Bounty Settings",
         "Jobs Settings",
         "Logging & History",
         "Advanced Performance",
@@ -277,7 +286,8 @@ test("job cooldown chat reports time remaining and releases at expiry", async (t
     t.mock.method(Date, "now", () => now);
     f.buyer.getDynamicProperty = () => last;
     assert.equal(setJob(f.buyer, "miner"), false);
-    assert.equal(f.buyer.messages.at(-1), "<§dLily's money§r> §rYou can change jobs again in 1m 14s.");
+    const { chatText } = await f.load("scripts/modules/chat.js");
+    assert.equal(f.buyer.messages.at(-1), chatText("You can change jobs again in 1m 14s."));
     now = last + 299999;
     assert.equal(setJob(f.buyer, null), false);
     assert.match(f.buyer.messages.at(-1), /in 1s/);

@@ -47,6 +47,7 @@ const personal = {
         ["shop", "Shop Notifications"],
         ["auction", "Auction House Notifications"],
         ["payment", "Player Payment Notifications"],
+        ["bounty", "Bounty Notifications"],
         ["admin", "Admin Money Change Notifications"],
         ["other", "Other Scoreboard Money Change Notifications"],
     ],
@@ -97,6 +98,27 @@ function money(raw) {
     if (amount <= 2147483647.99) return amount;
 }
 export function editorFor(name, p) {
+    if (name === "Bounty Settings")
+        return [
+            [
+                ["bounties", "Enable Bounty Placement and Claims"],
+                ["bountyAnnouncements", "Announce Bounties to Everyone"],
+                [
+                    "minimum",
+                    "Minimum Contribution (dollars)",
+                    "text",
+                    (raw) => {
+                        const amount = money(raw);
+                        if (amount > 0) return amount;
+                    },
+                ],
+            ],
+            () => ({ ...serverOptions(), minimum: serverOptions().bountyMinimum / 100 }),
+            ({ minimum, ...changes }) => {
+                if (minimum !== undefined) changes.bountyMinimum = Math.round(minimum * 100);
+                saveServerOptions(changes);
+            },
+        ];
     if (serverFields[name]) return [serverFields[name], serverOptions, saveServerOptions];
     if (personal[name])
         return [

@@ -196,6 +196,7 @@ const options = {
     shop: true,
     auction: true,
     payment: true,
+    bounty: true,
     admin: true,
     other: true,
     spending: true,

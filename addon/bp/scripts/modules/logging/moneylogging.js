@@ -61,6 +61,9 @@ const JOB_BATCH_STATE_MAX_CHARS = 24_000;
 // These event names are part of the saved history format.
 export const MONEY_LOG_EVENT = Object.freeze({
     PAY: "PAY",
+    BOUNTY_ADD: "BOUNTY_ADD",
+    BOUNTY_CLAIM: "BOUNTY_CLAIM",
+    BOUNTY_REFUND: "BOUNTY_REFUND",
     SHOP_BUY: "SHOP_BUY",
     SHOP_SELL: "SHOP_SELL",
     AH_BUY: "AH_BUY",
@@ -2305,6 +2308,23 @@ function normalizeMoneyEvent(type, data) {
                 amount,
                 safeInteger(data?.actorBalanceAfter, null),
                 safeInteger(data?.targetBalanceAfter, null),
+            ];
+        }
+
+        case MONEY_LOG_EVENT.BOUNTY_ADD:
+        case MONEY_LOG_EVENT.BOUNTY_CLAIM:
+        case MONEY_LOG_EVENT.BOUNTY_REFUND: {
+            const actor = actorInfo(data?.actor);
+            const target = actorInfo(data?.target);
+
+            return [
+                actor.identityId,
+                actor.name,
+                target.identityId,
+                target.name,
+                amount,
+                balanceAfter,
+                safeInteger(data?.bountyTotalAfter, null),
             ];
         }
 

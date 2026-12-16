@@ -49,6 +49,7 @@ export const pages = {
             ["Default Player Settings", "textures/ui/settings_glyph_color_2x"],
             ["Shop Settings", "textures/blocks/chest_front"],
             ["Auction House Settings", "textures/items/diamond"],
+            ["Bounty Settings", "textures/items/gold_ingot"],
             ["Jobs Settings", "textures/items/iron_pickaxe"],
             ["Logging & History", "textures/items/book_writable"],
             ["Advanced Performance", "textures/items/comparator"],

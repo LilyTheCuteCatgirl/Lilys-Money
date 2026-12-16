@@ -131,6 +131,20 @@ const COMMAND_PAGES = [
             "Use /moneysettings > Personal Settings > Payment Requests to stop incoming requests. Enabled by default.",
     },
     {
+        name: "/bounty",
+        aliases: "",
+        type: "player",
+        icon: "textures/items/gold_ingot",
+        buttonText: "Place and claim bounties",
+        body:
+            "§a/bounty§r\nBrowse active bounties, highest reward first, or place a new bounty on a known player.\n\n" +
+            "§a/bounty add [player search]§r\nOpen the player picker, or filter by part of a name. Includes known offline players and yourself.\n\n" +
+            "Select a player and enter the bounty amount in the UI. Contributions stack and are deducted upon confirmation. Quote names containing spaces.\n\n" +
+            "Defeat a wanted player in PvP to claim the reward. Environmental deaths do not remove bounties. Bounties persist across restarts.\n" +
+            "A claim that exceeds your balance limit leaves the bounty active. Contributors cannot cancel their own bounties. Admins can refund all contributors from the bounty details.\n\n" +
+            "Admins can configure bounties in /moneysettings > Server Settings > Bounty Settings. Disabling bounties pauses placement and claims, but preserves funds.",
+    },
+    {
         name: "/moneysettings",
         aliases: "",
         type: "mixed",
