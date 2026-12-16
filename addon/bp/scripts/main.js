@@ -19,7 +19,7 @@ import { registerBalanceCommands } from "./commands/balance.js";
 import { registerSetMoneyCommand } from "./commands/setmoney.js";
 import { registerAddMoneyCommand } from "./commands/addmoney.js";
 import { registerRemoveMoneyCommand } from "./commands/removemoney.js";
-import { registerPayCommand } from "./commands/pay.js";
+import { registerPayCommand, registerPayRequestCommands } from "./commands/pay.js";
 import { registerBalanceTopCommands } from "./commands/balancetop.js";
 import { registerBuyCommand } from "./commands/buy.js";
 import { registerSellCommand } from "./commands/sell.js";
@@ -206,6 +206,7 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
     registerAddMoneyCommand(customCommandRegistry);
     registerRemoveMoneyCommand(customCommandRegistry);
     registerPayCommand(customCommandRegistry);
+    registerPayRequestCommands(customCommandRegistry);
     registerBalanceTopCommands(customCommandRegistry);
     registerBuyCommand(customCommandRegistry);
     registerSellCommand(customCommandRegistry);

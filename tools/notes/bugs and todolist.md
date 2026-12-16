@@ -1,9 +1,7 @@
 # bugs and things to fix
 
-// FIXME: make /pay transactions safe
-    if removing money from one player fails but giving it to the other player succeeds it could duplicate money or the opposite could happen and money could disappear
-    also check if the player receiving the money would go above the maximum balance
-    use the same transaction rollback system as /shop and /ah
+// TODO: test /pay and accepted payment requests in multiplayer with logging on and off
+    check that only successful transfers create one normal PAY entry and verify balances after reconnecting
 
 // FIXME: make the placed block protection in /job persistent
     currently after 30 minutes or after restarting the world the addon forgets which blocks were placed by players
@@ -89,12 +87,6 @@
     /bounty -> opens a ui with all the names of the player that have a bounty on them classed from the person with the biggest bounty to the lowest and the first button being place a new bounty 
     /bounty add <player> <number> -> add a bounty to a player if 2 ormore players add a bounty to the same player the bounty gets added so it becomes a bigger bounty
 
-- /payrequest
-    request pays for a player and have an option in the moneysettings to allow or not allow pay requests from other players (default on) if 2 players gave you a request you can deny one of them with /paydeny <name> and if theres only one and you do /paydeny it will deny all of your pending requests
-    /payrequest <player> <amount> 
-    /paydeny <optinal - player> 
-    /payaccept <optional - player>
-
 - job presets
 
 
@@ -118,9 +110,3 @@
 // TODO: make addon information tab up to date
 
 // TODO: make the rescan button actually rescan the current world
-
-
-
-
-
-

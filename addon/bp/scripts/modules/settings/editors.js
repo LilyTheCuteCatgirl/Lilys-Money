@@ -1,3 +1,4 @@
+import { clearInbox, clearRequests } from "../../commands/pay.js";
 import { sendChat } from "../chat.js";
 import { serverOptions, saveServerOptions, serverFields } from "./server.js";
 import { editFields } from "./fields.js";
@@ -22,6 +23,7 @@ import { getStartMoneyCents, setStartMoneyCents } from "../economy/balance.js";
 import { getMoneyLoggingEnabled, setMoneyLoggingEnabled } from "../logging/moneylogging.js";
 
 const personal = {
+    "Payment Requests": [["payRequests", "Allow Payment Requests"]],
     "Shop Purchases": [
         ["confirmBuy", "Confirm Shop Purchases"],
         ["confirmSell", "Confirm Shop Sales"],
@@ -123,6 +125,7 @@ export function editorFor(name, p) {
                     Object.entries(changes).filter(([key]) => !["hud", "position", "sound", "mode"].includes(key)),
                 );
                 if (Object.keys(options).length) saveDisplayOptions(p, options);
+                if (changes.payRequests === false) clearInbox(p.id);
                 syncMoneyHud(p);
             },
         ];
@@ -140,6 +143,7 @@ export function editorFor(name, p) {
                 if (start !== undefined) setStartMoneyCents(Math.round(start * 100));
                 try {
                     if (Object.keys(options).length) saveServerOptions(options);
+                    if (options.pay === false) clearRequests();
                 } catch (error) {
                     if (start !== undefined) setStartMoneyCents(before);
                     throw error;

@@ -76,5 +76,5 @@ export async function packFixture(t) {
     world.setDynamicProperty = (key, value) => (value === undefined ? properties.delete(key) : properties.set(key, value));
     system.runTimeout = (callback) => scheduled.push(callback);
 
-    return { intervals, load, properties, scheduled, world, system };
+    return { dir, intervals, load, properties, scheduled, world, system };
 }

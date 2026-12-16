@@ -4,7 +4,7 @@ import { pages, ROOT } from "../../addon/bp/scripts/modules/settings/pages.js";
 
 const expected = {
     "Lily's Money - Settings": ["Personal Settings", "Server Settings"],
-    "Personal Settings": ["HUD & Appearance", "Notifications", "Sounds", "Number Formatting", "Shop Purchases", "Auction House"],
+    "Personal Settings": ["HUD & Appearance", "Notifications", "Sounds", "Number Formatting", "Shop Purchases", "Auction House", "Payment Requests"],
     "HUD & Appearance": ["Basic HUD Settings", "HUD Theme & Effects"],
     Notifications: ["General Notifications", "Notification Categories", "Notification Details"],
     Sounds: ["General Sound Settings", "Sound Events"],

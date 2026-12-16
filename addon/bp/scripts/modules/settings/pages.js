@@ -9,7 +9,7 @@ export const pages = {
         ],
     },
     "Personal Settings": {
-        body: "Customize your HUD, sounds, numbers and trade confirmations.",
+        body: "Customize your HUD, sounds, numbers, trade confirmations and payment requests.",
         links: [
             ["HUD & Appearance", "textures/ui/settings_glyph_color_2x"],
             ["Notifications", "textures/items/emerald"],
@@ -17,6 +17,7 @@ export const pages = {
             ["Number Formatting", "textures/items/gold_ingot"],
             ["Shop Purchases", "textures/blocks/chest_front"],
             ["Auction House", "textures/items/emerald"],
+            ["Payment Requests", "textures/items/gold_ingot"],
         ],
     },
     "HUD & Appearance": {

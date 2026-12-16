@@ -182,6 +182,7 @@ export function formatMoneyForPlayer(player, totalCents) {
 
 const preferenceKey = "lilymoney:display_options";
 const options = {
+    payRequests: true,
     smart: false,
     cents: "Always",
     group: "None",

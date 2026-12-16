@@ -117,6 +117,20 @@ const COMMAND_PAGES = [
             "§8- §fThe amount can use cents, like §e12.75§f.",
     },
     {
+        name: "/payrequest",
+        aliases: "",
+        type: "player",
+        icon: "textures/items/gold_ingot",
+        buttonText: "Request, accept or decline",
+        body:
+            "§a/payrequest <player> <amount>§r\\nAsk an online player to pay you, e.g. /payrequest Steve 12.75.\\n\\n" +
+            "§a/payaccept [name]§r\\nPay the requester. With multiple requests, specify one name. Quote names containing spaces.\\n\\n" +
+            "§a/paydeny [name]§r\\nDecline one request or leave out the name to decline all.\\n\\n" +
+            "Only completed payments appear in money history. Requests expire after 60 seconds or when either player leaves. " +
+            "A failed payment needs a new request. Wait 5 seconds between requests. Each player can receive 10 at once.\\n\\n" +
+            "Use /moneysettings > Personal Settings > Payment Requests to stop incoming requests. Enabled by default.",
+    },
+    {
         name: "/moneysettings",
         aliases: "",
         type: "mixed",
@@ -128,7 +142,7 @@ const COMMAND_PAGES = [
             "§e§lPlayer settings§r\n" +
             "§8- §fMoney HUD and HUD position\n" +
             "§8- §fMoney sounds\n" +
-            "§8- §fCompact numbers\n\n" +
+            "§8- §fCompact numbers and incoming payment requests\n\n" +
             "§c§lAdmin settings§r\n" +
             "§8- §fDefault player settings\n" +
             "§8- §fStarting money\n\n" +
