@@ -106,7 +106,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
             try {
                 sendChat(
                     player,
-                    "§2Scripts v3.4.6 have launched!§r\n§bLily's money Support Discord: §9https://discord.gg/mVJmmAuQeX\n§rremember to use /moneyhelp for commands and /moneysettings for settings.",
+                    "§2Scripts v3.4.7 have launched!§r\n§bLily's money Support Discord: §9https://discord.gg/mVJmmAuQeX\n§rremember to use /moneyhelp for commands and /moneysettings for settings.",
                 );
             } catch {}
         },
