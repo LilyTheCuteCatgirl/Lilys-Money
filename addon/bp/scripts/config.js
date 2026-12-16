@@ -93,6 +93,7 @@ export const CONFIG = Object.freeze({
     MONEY_DISPLAY_SETTINGS_DP_KEY: "lilymoney:money_display_settings",
     // This temporary objective can be removed and rebuilt. Keep its ID separate from both balance objectives.
     MONEY_DISPLAY_OBJECTIVE: "lilymoney_display",
+    MONEY_BELOWNAME_OBJECTIVE: "lilymoney_below",
 
     MONEY_PERSONAL_DEFAULTS_DP_KEY: "lilymoney:money_personal_defaults",
     START_MONEY_CENTS_DP_KEY: "lilymoney:start_money_cents",
@@ -106,6 +107,8 @@ export const CONFIG = Object.freeze({
 
     PLAYER_HUD_OFF_TAG: "lilymoney:hud_off",
     PLAYER_HUD_ON_TAG: "lilymoney:hud_on",
+    PLAYER_ACTIONBAR_OFF_TAG: "lilymoney:actionbar_off",
+    PLAYER_ACTIONBAR_ON_TAG: "lilymoney:actionbar_on",
 
     PLAYER_SOUND_OFF_TAG: "lilymoney:sound_off",
     PLAYER_SOUND_ON_TAG: "lilymoney:sound_on",

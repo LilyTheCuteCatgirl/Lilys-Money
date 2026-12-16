@@ -13,12 +13,15 @@ import {
     saveDisplayOptions,
     hasMoneyHud,
     setMoneyHud,
+    hasMoneyActionbar,
+    setMoneyActionbar,
     hasMoneySound,
     setMoneySound,
     hasCompactMoney,
     setCompactMoney,
 } from "../players/preferences.js";
 import { syncMoneyHud } from "../hud/manager.js";
+import { syncMoneyActionbar } from "../economy/actionbar.js";
 import { getStartMoneyCents, setStartMoneyCents } from "../economy/balance.js";
 import { getMoneyLoggingEnabled, setMoneyLoggingEnabled } from "../logging/moneylogging.js";
 
@@ -34,6 +37,7 @@ const personal = {
     ],
     "Basic HUD Settings": [
         ["hud", "Enable Money HUD"],
+        ["actionbar", "Enable Money Actionbar"],
         ["position", "HUD Position", HUD_POSITIONS],
     ],
     "General Notifications": [
@@ -82,6 +86,7 @@ const personal = {
 const defaults = [
     ["hud", "HUD Enabled by Default"],
     ["position", "Default HUD Position", HUD_POSITIONS],
+    ["actionbar", "Actionbar Enabled by Default"],
     ["notifications", "Notifications Enabled by Default"],
     ["duration", "Default Notification Duration (seconds)", DURATIONS],
     ["sound", "Money Sounds Enabled by Default"],
@@ -129,6 +134,7 @@ export function editorFor(name, p) {
                 return {
                     ...options,
                     hud: hasMoneyHud(p),
+                    actionbar: hasMoneyActionbar(p),
                     position: getHudPosition(p),
                     sound: hasMoneySound(p),
                     mode: options.smart ? "Smart" : hasCompactMoney(p) ? "Compact" : "Full",
@@ -139,16 +145,18 @@ export function editorFor(name, p) {
                 if (next.group === next.decimal) return sendChat(p, "Choose different thousands and decimal separators.");
                 if ("mode" in changes && (next.smart || changes.mode === "Smart")) changes.smart = changes.mode === "Smart";
                 if ("hud" in changes) setMoneyHud(p, changes.hud);
+                if ("actionbar" in changes) setMoneyActionbar(p, changes.actionbar);
                 if ("position" in changes) setHudPosition(p, changes.position);
                 if ("sound" in changes) setMoneySound(p, changes.sound);
                 if ("mode" in changes) setCompactMoney(p, changes.mode === "Compact");
 
                 const options = Object.fromEntries(
-                    Object.entries(changes).filter(([key]) => !["hud", "position", "sound", "mode"].includes(key)),
+                    Object.entries(changes).filter(([key]) => !["hud", "actionbar", "position", "sound", "mode"].includes(key)),
                 );
                 if (Object.keys(options).length) saveDisplayOptions(p, options);
                 if (changes.payRequests === false) clearInbox(p.id);
                 syncMoneyHud(p);
+                syncMoneyActionbar(p);
             },
         ];
     if (name === "Default Player Settings") return [defaults, getMoneyPersonalDefaults, setMoneyPersonalDefaults];
@@ -158,8 +166,14 @@ export function editorFor(name, p) {
                 ["start", "Starting Money", "text", money],
                 ["pay", "Enable /pay"],
                 ["sidebar", "Enable Money Sidebar"],
+                ["belowname", "Enable Below-Name Money Display"],
             ],
-            () => ({ start: getStartMoneyCents() / 100, pay: serverOptions().pay, sidebar: serverOptions().sidebar }),
+            () => ({
+                start: getStartMoneyCents() / 100,
+                pay: serverOptions().pay,
+                sidebar: serverOptions().sidebar,
+                belowname: serverOptions().belowname,
+            }),
             ({ start, ...options }) => {
                 const before = getStartMoneyCents();
                 if (start !== undefined) setStartMoneyCents(Math.round(start * 100));

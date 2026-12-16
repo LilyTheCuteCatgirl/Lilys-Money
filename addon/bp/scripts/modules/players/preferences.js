@@ -18,6 +18,7 @@ export function getMoneyPersonalDefaults() {
     const def = {
         ...confirmationDefaults,
         hud: true,
+        actionbar: false,
         notifications: true,
         duration: 3,
         position: "Bottom right",
@@ -35,6 +36,7 @@ export function getMoneyPersonalDefaults() {
                 notifications: typeof parsed?.notifications === "boolean" ? parsed.notifications : true,
                 duration: DURATIONS.includes(parsed?.duration) ? parsed.duration : 3,
                 hud: typeof parsed?.hud === "boolean" ? parsed.hud : def.hud,
+                actionbar: typeof parsed?.actionbar === "boolean" ? parsed.actionbar : def.actionbar,
                 position: HUD_POSITIONS.includes(parsed?.position) ? parsed.position : def.position,
                 sound: typeof parsed?.sound === "boolean" ? parsed.sound : def.sound,
                 compact: typeof parsed?.compact === "boolean" ? parsed.compact : def.compact,
@@ -57,6 +59,7 @@ export function setMoneyPersonalDefaults(next) {
         notifications: next.notifications ?? cur.notifications,
         duration: DURATIONS.includes(next.duration) ? next.duration : cur.duration,
         hud: typeof next?.hud === "boolean" ? next.hud : cur.hud,
+        actionbar: typeof next?.actionbar === "boolean" ? next.actionbar : cur.actionbar,
         position: HUD_POSITIONS.includes(next?.position) ? next.position : cur.position,
         sound: typeof next?.sound === "boolean" ? next.sound : cur.sound,
         compact: typeof next?.compact === "boolean" ? next.compact : cur.compact,
@@ -102,6 +105,18 @@ export function hasMoneyHud(player) {
 export function setMoneyHud(player, enabled) {
     player.addTag(enabled ? CONFIG.PLAYER_HUD_ON_TAG : CONFIG.PLAYER_HUD_OFF_TAG);
     player.removeTag(enabled ? CONFIG.PLAYER_HUD_OFF_TAG : CONFIG.PLAYER_HUD_ON_TAG);
+}
+
+export function hasMoneyActionbar(player) {
+    if (player.hasTag(CONFIG.PLAYER_ACTIONBAR_ON_TAG)) return true;
+    if (player.hasTag(CONFIG.PLAYER_ACTIONBAR_OFF_TAG)) return false;
+
+    return getMoneyPersonalDefaults().actionbar;
+}
+
+export function setMoneyActionbar(player, enabled) {
+    player.addTag(enabled ? CONFIG.PLAYER_ACTIONBAR_ON_TAG : CONFIG.PLAYER_ACTIONBAR_OFF_TAG);
+    player.removeTag(enabled ? CONFIG.PLAYER_ACTIONBAR_OFF_TAG : CONFIG.PLAYER_ACTIONBAR_ON_TAG);
 }
 
 export function hasMoneySound(player) {

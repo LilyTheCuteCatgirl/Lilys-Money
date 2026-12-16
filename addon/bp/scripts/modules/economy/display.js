@@ -1,56 +1,70 @@
 import { syncMoneyHud } from "../hud/manager.js";
+import { syncMoneyActionbar } from "./actionbar.js";
 import { world, DisplaySlotId } from "@minecraft/server";
 import { CONFIG } from "../../config.js";
 import { serverOptions } from "../settings/server.js";
 
 export function clearLegacyMoneyDisplaySlots() {
-    const slot = DisplaySlotId.BelowName;
-    if (world.scoreboard.getObjectiveAtDisplaySlot(slot)?.objective.id === CONFIG.MONEY_DISPLAY_OBJECTIVE)
-        world.scoreboard.clearObjectiveAtDisplaySlot(slot);
-    syncMoneySidebar();
+    syncMoneyScoreboards();
 }
 
-export function syncMoneySidebar(players) {
+export function syncMoneyScoreboards(players) {
     const board = world.scoreboard;
-    const slot = DisplaySlotId.Sidebar;
-    const displayed = board.getObjectiveAtDisplaySlot(slot)?.objective;
-    const id = CONFIG.MONEY_DISPLAY_OBJECTIVE;
+    const options = serverOptions();
+    const displays = [];
 
-    if (!serverOptions().sidebar) {
-        if (displayed?.id === id) board.clearObjectiveAtDisplaySlot(slot);
-
-        return;
+    for (const [slot, enabled, id] of [
+        [DisplaySlotId.Sidebar, options.sidebar, CONFIG.MONEY_DISPLAY_OBJECTIVE],
+        [DisplaySlotId.BelowName, options.belowname, CONFIG.MONEY_BELOWNAME_OBJECTIVE],
+    ]) {
+        let displayed = board.getObjectiveAtDisplaySlot(slot)?.objective;
+        // Older releases used the sidebar objective below names too.
+        if (slot === DisplaySlotId.BelowName && displayed?.id === CONFIG.MONEY_DISPLAY_OBJECTIVE) {
+            board.clearObjectiveAtDisplaySlot(slot);
+            displayed = undefined;
+        }
+        if (!enabled) {
+            if (displayed?.id === id) board.clearObjectiveAtDisplaySlot(slot);
+            continue;
+        }
+        if (displayed && displayed.id !== id) continue;
+        displays.push({ slot, id, displayed });
     }
-
-    if (displayed && displayed.id !== id) return;
+    if (!displays.length) return;
 
     const dollars = board.getObjective(CONFIG.MONEY_DOLLAR_OBJECTIVE);
     const cents = board.getObjective(CONFIG.MONEY_CENT_OBJECTIVE);
-
     if (!dollars || !cents) return;
 
-    const objective = displayed ?? board.getObjective(id) ?? board.addObjective(id, CONFIG.MONEY_DISPLAY_OBJECTIVE_NAME);
-    const online = new Set();
+    const online = new Map();
 
     for (const player of players ?? world.getAllPlayers()) {
         const identity = player.scoreboardIdentity;
-
         if (!identity) continue;
-        online.add(identity.id);
+
         const whole = Math.trunc(((dollars.getScore(identity) ?? 0) * 100 + (cents.getScore(identity) ?? 0)) / 100);
-
-        if (objective.getScore(identity) !== whole) objective.setScore(identity, whole);
+        online.set(identity.id, { identity, whole });
     }
 
-    for (const identity of objective.getParticipants()) {
-        if (!online.has(identity.id)) objective.removeParticipant(identity);
+    for (const { slot, id, displayed } of displays) {
+        const objective = displayed ?? board.getObjective(id) ?? board.addObjective(id, CONFIG.MONEY_DISPLAY_OBJECTIVE_NAME);
+
+        for (const { identity, whole } of online.values()) {
+            if (objective.getScore(identity) !== whole) objective.setScore(identity, whole);
+        }
+        for (const identity of objective.getParticipants()) {
+            if (!online.has(identity.id)) objective.removeParticipant(identity);
+        }
+        if (!displayed) board.setObjectiveAtDisplaySlot(slot, { objective });
     }
-    if (!displayed) board.setObjectiveAtDisplaySlot(slot, { objective });
 }
 
 export function tickMoneyDisplay() {
     const players = world.getAllPlayers();
 
-    for (const player of players) syncMoneyHud(player);
-    syncMoneySidebar(players);
+    for (const player of players) {
+        syncMoneyHud(player);
+        syncMoneyActionbar(player);
+    }
+    syncMoneyScoreboards(players);
 }

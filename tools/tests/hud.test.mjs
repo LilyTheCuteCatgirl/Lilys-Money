@@ -38,7 +38,7 @@ test("the default HUD follows personal settings through respawn, reconnect and r
         return this;
     };
     async function save(enabled, compact = false, corner = 0) {
-        const sequence = [0, 0, { formValues: [enabled, corner] }, 2, 3, { formValues: [Number(compact), 0, 0, 0] }, 5];
+        const sequence = [0, 0, { formValues: [enabled, false, corner] }, 2, 3, { formValues: [Number(compact), 0, 0, 0] }, 5];
         buyer.nextForm = () => {
             const next = sequence.shift();
 
@@ -112,6 +112,7 @@ test("existing worlds default the HUD on independently of actionbar; personal ov
     const { getMoneyPersonalDefaults, setMoneyPersonalDefaults, hasMoneyHud } = await f.load("scripts/modules/players/preferences.js");
     assert.deepEqual(getMoneyPersonalDefaults(), {
         hud: true,
+        actionbar: false,
         notifications: true,
         duration: 3,
         position: "Bottom right",
@@ -125,6 +126,7 @@ test("existing worlds default the HUD on independently of actionbar; personal ov
     setMoneyPersonalDefaults({ hud: false, notifications: false });
     assert.deepEqual(JSON.parse(f.properties.get(f.CONFIG.MONEY_PERSONAL_DEFAULTS_DP_KEY)), {
         hud: false,
+        actionbar: false,
         notifications: false,
         duration: 3,
         position: "Bottom right",
@@ -517,41 +519,54 @@ test("stable cards skip title assembly until their exit begins", () => {
     assert.equal(builds, 6);
 });
 
-test("HUD visibility ignores legacy actionbar tags and cleanup respects other objectives", async (t) => {
+test("HUD and restored actionbar operate independently, refresh balances and stop on leave", async (t) => {
     const f = await commerceFixture(t);
-    const { tickMoneyDisplay, clearLegacyMoneyDisplaySlots } = await f.load("scripts/modules/economy/display.js");
-    const { DisplaySlotId } = await f.load("node_modules/@minecraft/server/index.js");
-    Object.assign(DisplaySlotId, { Sidebar: "sidebar", BelowName: "belowname" });
-    f.world.scoreboard.getObjectiveAtDisplaySlot = (slot) => ({
-        objective: { id: slot === "sidebar" ? "another_pack" : f.CONFIG.MONEY_DISPLAY_OBJECTIVE },
-    });
-    const cleared = [];
-    f.world.scoreboard.clearObjectiveAtDisplaySlot = (slot) => cleared.push(slot);
-    clearLegacyMoneyDisplaySlots();
-    assert.deepEqual(cleared, ["belowname"]);
+    const { tickMoneyDisplay } = await f.load("scripts/modules/economy/display.js");
+    const prefs = await f.load("scripts/modules/players/preferences.js");
+    prefs.setMoneyPersonalDefaults({ notifications: false });
     f.online.push(f.buyer);
-    (await f.load("scripts/modules/players/preferences.js")).setMoneyPersonalDefaults({ notifications: false });
-    for (const hud of [true, false])
+    const tags = new Set();
+    const bars = [];
+    Object.assign(f.buyer, {
+        hasTag: (tag) => tags.has(tag),
+        addTag: (tag) => tags.add(tag),
+        removeTag: (tag) => tags.delete(tag),
+        onScreenDisplay: { setTitle() {}, setActionBar: (text) => bars.push(text) },
+    });
+    assert.equal(prefs.hasMoneyActionbar(f.buyer), false);
+    tickMoneyDisplay();
+    assert.equal(bars.length, 0);
+    for (const hud of [true, false]) {
         for (const bar of [true, false]) {
-            const tags = [
-                hud ? f.CONFIG.PLAYER_HUD_ON_TAG : f.CONFIG.PLAYER_HUD_OFF_TAG,
-                bar ? "lilymoney:actionbar_on" : "lilymoney:actionbar_off",
-            ];
-            f.buyer.hasTag = (tag) => tags.includes(tag);
-            const bars = [];
-            f.buyer.onScreenDisplay = {
-                setTitle() {},
-                setActionBar(text) {
-                    bars.push(text);
-                },
-            };
+            prefs.setMoneyHud(f.buyer, hud);
+            prefs.setMoneyActionbar(f.buyer, bar);
             tickMoneyDisplay();
             assert.equal(
                 [...f.intervals.values()].some((timer) => timer.ticks === 1),
                 hud,
             );
-            assert.equal(bars.length, 0);
+            assert.equal(
+                [...f.intervals.values()].some((timer) => timer.ticks === 40),
+                bar,
+            );
+            if (bar) {
+                assert.match(bars.at(-1), /\$10\.00$/);
+                f.cents.setScore(f.buyer.scoreboardIdentity, 25);
+                [...f.intervals.values()].find((timer) => timer.ticks === 40).callback();
+                assert.match(bars.at(-1), /\$10\.25$/);
+                f.cents.setScore(f.buyer.scoreboardIdentity, 0);
+            }
         }
+    }
+    prefs.setMoneyActionbar(f.buyer, true);
+    tickMoneyDisplay();
+    f.world.afterEvents.playerLeave.emit({ playerId: f.buyer.id });
+    assert.equal(f.intervals.size, 0);
+    f.world.afterEvents.playerSpawn.emit({ player: f.buyer });
+    assert.equal(
+        [...f.intervals.values()].some((timer) => timer.ticks === 40),
+        true,
+    );
 });
 
 test("admin defaults select the HUD and corner for unconfigured players, and personal selections override both", async (t) => {
@@ -576,7 +591,7 @@ test("admin defaults select the HUD and corner for unconfigured players, and per
     const replies = [
         { selection: 1 },
         { selection: 1 },
-        { formValues: [false, 1, true, 2, true, false, true, true, true, true] },
+        { formValues: [false, 1, false, true, 2, true, false, true, true, true, true] },
         { selection: 7 },
         { selection: 2 },
     ];
@@ -616,66 +631,73 @@ test("each corner routes equal-width packets and stacks all six cards inward wit
     }
 });
 
-test("world sidebar reconciles joins, balances and leaves and only controls its own display", async (t) => {
+test("world sidebar and below-name display reconcile joins, balances and leaves independently", async (t) => {
     const f = await commerceFixture(t);
-    const { syncMoneySidebar } = await f.load("scripts/modules/economy/display.js");
+    const { DisplaySlotId } = await f.load("node_modules/@minecraft/server/index.js");
+    Object.assign(DisplaySlotId, { Sidebar: "sidebar", BelowName: "belowname" });
+    const { syncMoneyScoreboards, clearLegacyMoneyDisplaySlots } = await f.load("scripts/modules/economy/display.js");
     const { saveServerOptions } = await f.load("scripts/modules/settings/server.js");
-    const scores = new Map();
-    const objective = {
-        id: f.CONFIG.MONEY_DISPLAY_OBJECTIVE,
-        getScore: (id) => scores.get(id),
-        setScore: (id, n) => scores.set(id, n),
-        removeParticipant: (id) => scores.delete(id),
-        getParticipants: () => [...scores.keys()],
-    };
-    let displayed;
-    let created = 0;
-    let assigned = 0;
-    let cleared = 0;
+    const displayed = new Map();
+    const objectives = new Map();
     const board = f.world.scoreboard;
     const storage = board.getObjective;
     Object.assign(board, {
-        getObjectiveAtDisplaySlot: () => displayed && { objective: displayed },
-        setObjectiveAtDisplaySlot: (_, d) => {
-            assigned++;
-            displayed = d.objective;
-        },
-        clearObjectiveAtDisplaySlot: () => {
-            cleared++;
-            displayed = undefined;
-        },
-        getObjective: (id) => (id === objective.id ? (created ? objective : undefined) : storage(id)),
+        getObjectiveAtDisplaySlot: (slot) => (displayed.has(slot) ? { objective: displayed.get(slot) } : undefined),
+        setObjectiveAtDisplaySlot: (slot, d) => displayed.set(slot, d.objective),
+        clearObjectiveAtDisplaySlot: (slot) => displayed.delete(slot),
+        getObjective: (id) =>
+            id === f.CONFIG.MONEY_DOLLAR_OBJECTIVE || id === f.CONFIG.MONEY_CENT_OBJECTIVE ? storage(id) : objectives.get(id),
         addObjective: (id) => {
-            assert.equal(id, objective.id);
-            created++;
+            const scores = new Map();
+            const objective = {
+                id,
+                getScore: (key) => scores.get(key),
+                setScore: (key, n) => scores.set(key, n),
+                removeParticipant: (key) => scores.delete(key),
+                getParticipants: () => [...scores.keys()],
+            };
+            objectives.set(id, objective);
 
             return objective;
         },
     });
     f.online.push(f.buyer);
-    syncMoneySidebar();
-    assert.equal(created, 0);
-    saveServerOptions({ sidebar: true });
-    syncMoneySidebar();
-    assert.equal(scores.get(f.buyer.scoreboardIdentity), 10);
+    displayed.set("sidebar", { id: "another_pack" });
+    displayed.set("belowname", { id: f.CONFIG.MONEY_DISPLAY_OBJECTIVE });
+    clearLegacyMoneyDisplaySlots();
+    assert.equal(displayed.get("sidebar").id, "another_pack");
+    assert.equal(displayed.has("belowname"), false);
+    assert.equal(objectives.size, 0);
+    saveServerOptions({ sidebar: true, belowname: true });
+    syncMoneyScoreboards();
+    assert.equal(displayed.get("sidebar").id, "another_pack");
+    const below = displayed.get("belowname");
+    assert.equal(below.id, f.CONFIG.MONEY_BELOWNAME_OBJECTIVE);
+    displayed.delete("sidebar");
+    syncMoneyScoreboards();
+    const sidebar = displayed.get("sidebar");
+    assert.notEqual(sidebar.id, below.id);
     f.online.push(f.seller);
     f.dollars.setScore(f.buyer.scoreboardIdentity, 15);
     f.cents.setScore(f.buyer.scoreboardIdentity, 75);
-    syncMoneySidebar();
-    assert.equal(scores.get(f.buyer.scoreboardIdentity), 15);
-    assert.equal(scores.get(f.seller.scoreboardIdentity), 0);
+    syncMoneyScoreboards();
+    for (const objective of [sidebar, below]) {
+        assert.equal(objective.getScore(f.buyer.scoreboardIdentity), 15);
+        assert.equal(objective.getScore(f.seller.scoreboardIdentity), 0);
+    }
     f.online.shift();
-    syncMoneySidebar();
-    assert.equal(scores.has(f.buyer.scoreboardIdentity), false);
-    assert.equal(assigned, 1);
-    displayed = { id: "minigame" };
-    syncMoneySidebar();
+    syncMoneyScoreboards();
+    for (const objective of [sidebar, below]) assert.equal(objective.getScore(f.buyer.scoreboardIdentity), undefined);
     saveServerOptions({ sidebar: false });
-    syncMoneySidebar();
-    assert.equal(cleared, 0);
-    assert.equal(displayed.id, "minigame");
-    displayed = objective;
-    syncMoneySidebar();
-    assert.equal(cleared, 1);
+    syncMoneyScoreboards();
+    assert.equal(displayed.has("sidebar"), false);
+    assert.equal(displayed.get("belowname"), below);
+    displayed.set("belowname", { id: "minigame" });
+    saveServerOptions({ belowname: false });
+    syncMoneyScoreboards();
+    assert.equal(displayed.get("belowname").id, "minigame");
+    displayed.set("belowname", below);
+    syncMoneyScoreboards();
+    assert.equal(displayed.has("belowname"), false);
     assert.equal(f.balance(f.buyer), 1575);
 });

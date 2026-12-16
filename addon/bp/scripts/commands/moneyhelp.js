@@ -154,12 +154,13 @@ const COMMAND_PAGES = [
             "§e§l/moneysettings§r\n\n" +
             "§fOpens the money settings UI.\n\n" +
             "§e§lPlayer settings§r\n" +
-            "§8- §fMoney HUD and HUD position\n" +
+            "§8- §fMoney HUD, HUD position and optional actionbar balance\n" +
             "§8- §fMoney sounds\n" +
             "§8- §fCompact numbers and incoming payment requests\n\n" +
             "§c§lAdmin settings§r\n" +
             "§8- §fDefault player settings\n" +
-            "§8- §fStarting money\n\n" +
+            "§8- §fStarting money\n" +
+            "§8- §fMoney sidebar and below-name balance (whole dollars)\n\n" +
             "§8Players can edit their own personal display settings.\n" +
             "§8Admins can also edit server-wide money settings.",
     },

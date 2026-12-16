@@ -49,3 +49,9 @@ that should be posible and should work with "->" and what they shouldd show
 - Disable bounties in settings: placement and claims pause, the placement button is hidden, escrow remains and admins can still refund; re-enable and claim.
 - Admin cancels a bounty: each contributor (including offline) receives their contribution and one BOUNTY_REFUND. If any refund would exceed the balance cap, all remain unchanged.
 - Check HUD, sounds, announcements setting and history with logging on/off. Verify old worlds, balances and existing features remain unchanged.
+
+## Money display settings
+- In a new world, verify the HUD is on and actionbar, sidebar and below-name are off.
+- Personal Settings > HUD & Appearance > Basic HUD Settings: enable the actionbar, toggle the HUD independently, check changes in balance and number formatting, then disable the actionbar and let it fade.
+- Rejoin and restart the world; verify personal choices persist and unconfigured players follow Default Player Settings.
+- Admin: General Economy > Enable Below-Name Money Display. Verify whole dollars under other players’ names, then enable the sidebar at the same time. Toggle either off independently. Verify balances, joins, leaves, and unrelated scoreboard displays are unaffected.

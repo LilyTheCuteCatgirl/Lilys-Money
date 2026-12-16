@@ -189,7 +189,11 @@ test("admin forms discard invalid, stale, cancelled and deauthorized submissions
     f.buyer.hasTag = () => admin;
     const show = () => showEditor(f.buyer, "General Economy", true, editorFor("General Economy", f.buyer));
 
-    for (const input of [{ canceled: true }, { formValues: ["5.005", false, true] }, { formValues: ["5.00", "invalid", true] }]) {
+    for (const input of [
+        { canceled: true },
+        { formValues: ["5.005", false, true, true] },
+        { formValues: ["5.00", "invalid", true, true] },
+    ]) {
         f.buyer.nextForm = () => input;
         await show();
         assert.equal(getStartMoneyCents(), 0);
@@ -198,7 +202,7 @@ test("admin forms discard invalid, stale, cancelled and deauthorized submissions
     f.buyer.nextForm = () => {
         setStartMoneyCents(700);
 
-        return { formValues: ["5.00", false, true] };
+        return { formValues: ["5.00", false, true, true] };
     };
     await show();
     assert.equal(getStartMoneyCents(), 700);
@@ -206,7 +210,7 @@ test("admin forms discard invalid, stale, cancelled and deauthorized submissions
     f.buyer.nextForm = () => {
         admin = false;
 
-        return { formValues: ["5.00", false, true] };
+        return { formValues: ["5.00", false, true, true] };
     };
     await show();
     assert.equal(getStartMoneyCents(), 700);
@@ -340,4 +344,35 @@ test("legacy confirmBuy persists across reconnects while missing preferences inh
     assert.deepEqual(flags({}), [true, false, true, false]);
     assert.deepEqual(flags(reconnect()), [false, true, false, false]);
     assert.equal(prefs.getDisplayOptions(reconnect()).color, "Pink");
+});
+
+test("restored display options default off, retain legacy personal choices and save independently", async (t) => {
+    const f = await commerceFixture(t);
+    const prefs = await f.load("scripts/modules/players/preferences.js");
+    const { editorFor } = await f.load("scripts/modules/settings/editors.js");
+    const { serverOptions } = await f.load("scripts/modules/settings/server.js");
+    const tags = new Set();
+    Object.assign(f.buyer, {
+        hasTag: (tag) => tags.has(tag),
+        addTag: (tag) => tags.add(tag),
+        removeTag: (tag) => tags.delete(tag),
+        onScreenDisplay: { setTitle() {}, setActionBar() {} },
+    });
+    const [, read, save] = editorFor("Basic HUD Settings", f.buyer);
+    assert.equal(read().actionbar, false);
+    assert.equal(read().hud, true);
+    save({ actionbar: true });
+    assert.equal(read().actionbar, true);
+    assert.equal(read().hud, true);
+    assert.ok(tags.has("lilymoney:actionbar_on"));
+    save({ actionbar: false });
+    assert.ok(tags.has("lilymoney:actionbar_off"));
+    prefs.setMoneyPersonalDefaults({ actionbar: true });
+    assert.equal(read().actionbar, false);
+    assert.equal(prefs.hasMoneyActionbar(f.seller), true);
+    const [, readServer, saveServer] = editorFor("General Economy", f.buyer);
+    assert.equal(readServer().belowname, false);
+    saveServer({ belowname: true });
+    assert.equal(serverOptions().belowname, true);
+    assert.equal(serverOptions().sidebar, false);
 });
