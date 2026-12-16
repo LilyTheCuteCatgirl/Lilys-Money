@@ -1,63 +1,100 @@
+# bugs and things to fix
 
+// FIXME: make /pay transactions safe
+    if removing money from one player fails but giving it to the other player succeeds it could duplicate money or the opposite could happen and money could disappear
+    also check if the player receiving the money would go above the maximum balance
+    use the same transaction rollback system as /shop and /ah
 
+// FIXME: make the placed block protection in /job persistent
+    currently after 30 minutes or after restarting the world the addon forgets which blocks were placed by players
+    needs to be optimised so it doesnt cause lag or take up too much storage on big worlds
 
+// FIXME: prevent infinite money from placing and breaking the same block over and over again with custom placement jobs
+    maybe add a configurable delay before receiving the placement reward
 
-
-
-// FIXME: add support for shulker boxes in /ah and /shop
-normaly should be posible https://feedback.minecraft.net/hc/en-us/articles/49852828563853-Minecraft-Bedrock-Edition-26-60-Changelog#:~:text=Shulker%20Box%20items%20now%20return%20a%20valid%20ItemInventoryComponent
+// FIXME: job statistics can eventually reach the dynamic property storage limit and stop saving
+    reuse the chunked storage system or separate statistics into smaller databases
 
 // TODO: add support for potions in /ah and /shop
+
+// TODO: add suport for shulker boxes in /ah and /shop
+    check the new ItemInventoryComponent support in bedrock 26.60
+
+// TODO: add a way for admins to recover old auction listings containing unsupported items
+
+
+# optimisation
+
+// TODO: optimise /ah searching, sorting and loading
+    especially when there are thousands of active and expired auctions
+
+// TODO: investigate moneylogging.js performance
+    especially when saving structures, rotating storage, recovering data and processing lots of job rewards
+
+// TODO: check HUD performance with 40 players receiving lots of money notifications at the same time
+
+// TODO: check if there are any unnecessary repeated functions that could be turned into shared modules
+
+// TODO: check for unused functions, imports, settings and old code that can safely be removed
+
+// TODO: make sure all caches are properly cleared when players leave and dont keep growing forever
+
+
+# general improvements
+
+// TODO: update /moneyhelp with all the new features and settings
+    especially auction sorting, job cooldowns, transaction confirmations, item restrictions and server settings
+
+- make /moneyhelp automatically display the current server settings instead of hardcoded values where possible
+
+- make item compatibility checks shared between /shop and /ah
+
+- make all money changing functions use consistent transaction handling and error recovery
+
+- completely rework /buy and /sell
+
+
+# testing
+
+- update all_command_tests.md with all commands, aliases and possible arguments
+
+- add automated tests for failed transactions, maximum balances and money duplication
+
+- add automated tests for job reward protection and persistent placed blocks
+
+- test /shop prices including crafting, smelting and other item conversions for infinite money glitches
+
+- test all special item types in /ah and /shop and make sure they keep all their data
+
+- test multiple players trying to buy the same auction at the same time
+
+- test updating existing worlds from older versions without losing any saved data
+
+- test performance with 1, 10, 15, 25 and 40 simultaneous players
+
+- test performance on old worlds with thousands of scoreboard participants, auctions and money logs
+
+- make sure npm run validate, npm run lint and npm test all pass before releasing
 
 
 # later planned ideas:
 
-- shop presets 
-    presets where you can chose beetween diferant presets like for exemple donutsmp shop, lilysmoney default shop, skygen specialised shop, pvp kit shop...
+- shop presets
 
 - /order system
 
-- /bounty system 
+- /bounty system
 
-- /payrequest 
-    ask for money to a player and they can either put /payrequest accept or /payrequest deny and if they have multiple people asking for pay requests they can use /payrequest deny <player name>
+- /payrequest
 
-- job presets 
-    more jobs with presets where you can chose the presets for exemple lilys  money default jobs, extended jobs, diversity jobs.. DIFERANCE FROM SHOPPRESETS: unlike the shop presets these could co exist lets say we have the default jobs it adds all the default jobs to your current available jobs and then you also import diversity jobs and it would ADD the jobs in this preset whiout removing the default ones OR if 2 jobs have the same name it will overwrite the job that was there before for exemple if the default has Miner job and you added extended jobs it with a job named miner too but with more blocks that will reward you the default miner will be overwritten
-
-- making the max ammount of money bigger (would need to change the main money scoreboard)
+- job presets
 
 
+# later things that are not planned for now but would be very nice
 
-
-# later things that are not planned for now but would be very nice 
-
-- /trade 
+- /trade
 
 - a kind of stock market?
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # 8crafter app todo/bug list
@@ -66,17 +103,15 @@ normaly should be posible https://feedback.minecraft.net/hc/en-us/articles/49852
 
 // TODO: rankings on all players overview page doesnt go up to 10 players but only 8
 
-// TODO: add a compress tab in the job reward part so if you search for exemple iron ore instead of seing lily +4 iron lily +3 iron.. youll only see lily +7 iron
-    turning on that option will hide the dates ofc since it will be on a spreaded area 
+// TODO: add a compress tab in the job reward part
 
-// FIXME: make ALL the graphs in the app use a better way of formatting (idk how to explain it well but ill try my best:)
-    current graphs can have slopes wich isnt actualy posible in minecraft since all transactions are a 1 time off thing 
-    exemple if you spend 30 then spend 30 again a little later you should see spent 30 fully vertical then it should be flat and then vertical again for the other spent 30 and then flat again and not be a downwards angled slope 
-
+// FIXME: make ALL the graphs in the app use a better way of formatting
 
 // TODO: make addon information tab up to date
 
-// TODO: make the rescan button actualy rescan the current world
+// TODO: make the rescan button actually rescan the current world
+
+
 
 
 
