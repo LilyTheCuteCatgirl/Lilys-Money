@@ -54,7 +54,7 @@ test("the default HUD follows personal settings through respawn, reconnect and r
     world.afterEvents.playerSpawn.emit({ player: buyer, initialSpawn: false });
     pulse();
     assert.equal(titles.length, 2);
-    await save(true, true);
+    await save(true, true, 2);
     const prefs = await load("scripts/modules/players/preferences.js");
     prefs.setMoneyPersonalDefaults({ hud: false, position: "Bottom left" });
     assert.equal(prefs.hasMoneyHud(buyer), false);
@@ -114,7 +114,7 @@ test("existing worlds default the HUD on independently of actionbar; personal ov
         hud: true,
         notifications: true,
         duration: 3,
-        position: "Top right",
+        position: "Bottom right",
         sound: false,
         compact: true,
         confirmBuy: true,
@@ -127,7 +127,7 @@ test("existing worlds default the HUD on independently of actionbar; personal ov
         hud: false,
         notifications: false,
         duration: 3,
-        position: "Top right",
+        position: "Bottom right",
         sound: false,
         compact: true,
         confirmBuy: true,
@@ -149,7 +149,7 @@ test("existing worlds default the HUD on independently of actionbar; personal ov
     };
     tickMoneyDisplay();
     for (const timer of f.intervals.values()) if (timer.ticks === 1) timer.callback();
-    assert.deepEqual(sent, ["~LM3:B§f§l          $10.00"]);
+    assert.deepEqual(sent, ["~LM3:D§f§l          $10.00"]);
 });
 
 test("the title itself carries the unencoded wallet and each visible earning", () => {
@@ -303,7 +303,7 @@ test("a paid block and kill in one tick reach the next HUD frame individually, e
     const { syncMoneyHud } = await load("scripts/modules/hud/manager.js");
     syncMoneyHud(buyer);
     tick(1);
-    assert.equal(title, "~LM3:B§f§l          $10.00");
+    assert.equal(title, "~LM3:D§f§l          $10.00");
     world.afterEvents.playerBreakBlock.emit({
         player: buyer,
         block: { typeId: "minecraft:stone", dimension: { id: "overworld" }, location: { x: 1, y: 2, z: 3 } },
@@ -312,7 +312,7 @@ test("a paid block and kill in one tick reach the next HUD frame individually, e
     system.currentTick++;
     tick(1);
     assert.equal(balance(buyer), 1135);
-    assert.deepEqual(displayLines(title), ["~LM3:B§f§l          $11.35", "§amined stone §cx1 §2§l+1.25", "§akilled zombie §2§l+0.10"]);
+    assert.deepEqual(displayLines(title), ["~LM3:D§f§l          $11.35", "§amined stone §cx1 §2§l+1.25", "§akilled zombie §2§l+0.10"]);
     system.currentTick++;
     tick(1);
     assert.equal(displayLines(title).length, 3);
@@ -322,7 +322,7 @@ test("a paid block and kill in one tick reach the next HUD frame individually, e
     tick(1);
     assert.equal(balance(buyer), 1645);
     assert.deepEqual(displayLines(title), [
-        "~LM3:B§f§l          $16.45",
+        "~LM3:D§f§l          $16.45",
         "§amined stone §cx1 §2§l+1.25",
         "§akilled zombie §cx2 §2§l+0.20",
         "§aMoney received §2§l+5.00",
@@ -496,7 +496,7 @@ test("idle HUD samples one score pair per 20 ticks and resends its cached wallet
         pulse();
     }
     assert.equal(reads, 62);
-    assert.deepEqual(titles, ["~LM3:B§f§l          $10.00", "~LM3:B§f§l          $10.00"]);
+    assert.deepEqual(titles, ["~LM3:D§f§l          $10.00", "~LM3:D§f§l          $10.00"]);
 });
 
 test("stable cards skip title assembly until their exit begins", () => {
@@ -568,7 +568,7 @@ test("admin defaults select the HUD and corner for unconfigured players, and per
     };
     ModalFormData.prototype.dropdown = function (name, values, options) {
         controls.push(name);
-        if (name === "Default HUD Position") assert.equal(values[options.defaultValueIndex], "Top right");
+        if (name === "Default HUD Position") assert.equal(values[options.defaultValueIndex], "Bottom right");
 
         return this;
     };
@@ -576,7 +576,7 @@ test("admin defaults select the HUD and corner for unconfigured players, and per
     const replies = [
         { selection: 1 },
         { selection: 1 },
-        { formValues: [false, 2, true, 2, true, false, true, true, true, true] },
+        { formValues: [false, 1, true, 2, true, false, true, true, true, true] },
         { selection: 7 },
         { selection: 2 },
     ];
@@ -592,7 +592,7 @@ test("admin defaults select the HUD and corner for unconfigured players, and per
     assert.deepEqual(replies, []);
     assert.deepEqual(controls.slice(0, 2), ["HUD Enabled by Default", "Default HUD Position"]);
     assert.equal(hasMoneyHud(f.seller), false);
-    assert.equal(getHudPosition(f.seller), "Bottom right");
+    assert.equal(getHudPosition(f.seller), "Top left");
     const tags = new Set();
     Object.assign(f.seller, { hasTag: (t) => tags.has(t), addTag: (t) => tags.add(t), removeTag: (t) => tags.delete(t) });
     setMoneyHud(f.seller, true);
