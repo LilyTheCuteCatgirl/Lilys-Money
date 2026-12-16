@@ -221,3 +221,17 @@ test("requesting 10 from yourself returns the exact /pay self-payment error", as
     assert.match(result.message, /You can't pay yourself\./);
     assert.equal(events.length, 0);
 });
+
+test("payment command errors and deferred request errors use red after the chat prefix", async (t) => {
+    const { buyer, seller, run, load } = await setup(t);
+    const { chatText } = await load("scripts/modules/chat.js");
+    assert.equal(run(buyer, "pay", [buyer], 10).message, chatText("§cYou can't pay yourself."));
+    assert.equal(run(buyer, "payrequest", [buyer], 10).message, chatText("§cYou can't pay yourself."));
+    run(seller, "payrequest", [buyer], 1);
+    run(seller, "payrequest", [buyer], 1);
+    assert.equal(seller.messages.at(-1), chatText("§cYou already have a pending request to this player."));
+    const { saveServerOptions } = await load("scripts/modules/settings/server.js");
+    saveServerOptions({ pay: false });
+    run(seller, "payrequest", [buyer], 1);
+    assert.equal(seller.messages.at(-1), chatText("§cPlayer payments are disabled."));
+});

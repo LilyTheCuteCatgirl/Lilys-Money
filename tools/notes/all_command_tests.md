@@ -39,13 +39,13 @@ that should be posible and should work with "->" and what they shouldd show
 
 ## /bounty
 - /bounty opens the highest-first list with Place a new bounty first. Search known offline players and paginate.
-- Alice runs /bounty add Bob 1.25, Cara adds 2.75. Verify balances, one combined $4 bounty and one BOUNTY_ADD per contribution.
+- Alice runs /bounty add Bob, selects Bob and enters 1.25 in the UI; Cara adds 2.75 the same way. Verify balances, one combined $4 bounty and one BOUNTY_ADD per contribution.
 - /bounty add opens the player search; /bounty add l lists matching online and known offline names, case-insensitively. Quote names with spaces.
-- Place and increase a bounty on yourself through the UI and direct command. Verify escrow and logs; self-inflicted deaths cannot claim it, but another player can.
-- Try unknown or ambiguous full names with an amount, negative amounts, more than two decimals, insufficient money and maximum balance. No money or history changes on failures.
+- Place and increase a bounty on yourself through the player picker and amount UI. Verify escrow and logs; self-inflicted deaths cannot claim it, but another player can.
+- Try a search with no matching names, a partial search matching several players, negative amounts, more than two decimals, insufficient money and maximum balance. Check that errors and money amounts are coloured correctly. No money or history changes on failures.
 - Bob dies to the environment: the bounty remains. Bob dies to a player: the killer receives exactly $4 and one BOUNTY_CLAIM. Test both melee and projectiles.
 - Repeat death and verify no duplicate payout. If the killer is at the balance cap, the bounty remains.
 - Restart the world with an active bounty. Verify it persists and can be claimed.
-- Disable bounties in settings: placement and claims pause, escrow remains; re-enable and claim.
+- Disable bounties in settings: placement and claims pause, the placement button is hidden, escrow remains and admins can still refund; re-enable and claim.
 - Admin cancels a bounty: each contributor (including offline) receives their contribution and one BOUNTY_REFUND. If any refund would exceed the balance cap, all remain unchanged.
 - Check HUD, sounds, announcements setting and history with logging on/off. Verify old worlds, balances and existing features remain unchanged.

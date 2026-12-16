@@ -47,21 +47,18 @@ export function registerPayCommand(customCommandRegistry) {
             const source = getCommandSource(origin);
 
             if (isCommandBlock(origin) || !(source instanceof Player)) {
-                return { status: CustomCommandStatus.Failure, message: chatText("Player-only. Command blocks/console cannot use /pay.") };
+                return failure("Player-only. Command blocks/console cannot use /pay.");
             }
 
             const parsedAmount = parseFloatToCents(amountFloat, false);
-            if (!parsedAmount.ok) return { status: CustomCommandStatus.Failure, message: chatText(parsedAmount.error) };
+            if (!parsedAmount.ok) return failure(parsedAmount.error);
 
             const amount = parsedAmount.cents;
-            if (amount <= 0) return { status: CustomCommandStatus.Failure, message: chatText("Amount must be > 0.") };
+            if (amount <= 0) return failure("Amount must be > 0.");
 
             const resolved = resolvePaySelectorTarget(source, targetRaw);
             if (!resolved.ok) {
-                return {
-                    status: CustomCommandStatus.Failure,
-                    message: chatText(resolved.error),
-                };
+                return failure(resolved.error);
             }
 
             const target = resolved.player;
@@ -76,12 +73,12 @@ export function registerPayCommand(customCommandRegistry) {
 // Both direct payments and accepted requests settle here. Only committed changes reach history.
 function transferPayment(source, target, amount) {
     if (source.isValid === false) return;
-    if (!serverOptions().pay) return reply(source, "Player payments are disabled.");
-    if (!Number.isSafeInteger(amount) || amount <= 0) return reply(source, "Invalid payment amount.");
-    if (target.isValid === false || source.id === target.id) return reply(source, "Payment target unavailable.");
+    if (!serverOptions().pay) return reply(source, "§cPlayer payments are disabled.");
+    if (!Number.isSafeInteger(amount) || amount <= 0) return reply(source, "§cInvalid payment amount.");
+    if (target.isValid === false || source.id === target.id) return reply(source, "§cPayment target unavailable.");
 
     const { dollarsObj, centsObj } = ensureMoneyObjectives();
-    if (!dollarsObj || !centsObj) return reply(source, "Balances unavailable.");
+    if (!dollarsObj || !centsObj) return reply(source, "§cBalances unavailable.");
 
     const balance = getBalanceCents(dollarsObj, centsObj, source);
     if (balance < amount) {
@@ -166,7 +163,7 @@ function requestMoney(requester, payer, amount, now) {
 }
 
 const success = () => ({ status: CustomCommandStatus.Success });
-const failure = (message) => ({ status: CustomCommandStatus.Failure, message: chatText(message) });
+const failure = (message) => ({ status: CustomCommandStatus.Failure, message: chatText(`§c${message}`) });
 
 function caller(origin) {
     const source = getCommandSource(origin);
@@ -190,12 +187,12 @@ function request(origin, raw, value) {
     const payer = resolved.player;
     system.run(() => {
         if (source.isValid === false) return;
-        if (!serverOptions().pay) return sendChat(source, "Player payments are disabled.");
+        if (!serverOptions().pay) return sendChat(source, "§cPlayer payments are disabled.");
         if (payer.isValid === false || !getDisplayOptions(payer).payRequests)
-            return sendChat(source, "This player cannot receive requests.");
+            return sendChat(source, "§cThis player cannot receive requests.");
 
         const error = requestMoney(source, payer, amount, system.currentTick);
-        if (error) return sendChat(source, error);
+        if (error) return sendChat(source, `§c${error}`);
 
         const name = JSON.stringify(source.name);
         sendChat(
@@ -224,7 +221,7 @@ function respond(origin, raw, accept) {
     if (accept && selected.length !== 1) {
         const list = selected.map((entry) => `§f${entry.name} §e${formatCents(entry.amount)}`).join("§r, ");
 
-        return failure(`§cChoose one requester with §e/payaccept <name>§c. Pending: ${list}`);
+        return failure(`Choose one requester with §e/payaccept <name>§c. Pending: ${list}`);
     }
 
     system.run(() => {
@@ -250,12 +247,12 @@ function respond(origin, raw, accept) {
         if (!getDisplayOptions(payer).payRequests || !serverOptions().pay) {
             clearInbox(payer.id);
 
-            return sendChat(payer, "Payment requests are disabled.");
+            return sendChat(payer, "§cPayment requests are disabled.");
         }
-        if (!live.includes(entry) || !pending.delete(entry)) return sendChat(payer, "This request is no longer pending.");
+        if (!live.includes(entry) || !pending.delete(entry)) return sendChat(payer, "§cThis request is no longer pending.");
 
         const requester = online.find((player) => player.id === entry.requester);
-        if (!requester) return sendChat(payer, "The requester is offline.");
+        if (!requester) return sendChat(payer, "§cThe requester is offline.");
         transferPayment(payer, requester, entry.amount);
     });
 

@@ -46,6 +46,12 @@ async function chooseTarget(player, initialSearch) {
 
     const search = query.trim().toLowerCase();
     const rows = knownPlayers().filter((ref) => ref.name.toLowerCase().includes(search));
+    if (!rows.length) {
+        sendChat(player, "§cNo players match your search.");
+
+        return;
+    }
+
     let page = 0;
 
     while (true) {
@@ -166,8 +172,11 @@ export async function openBounties(player) {
             "Lily's Money - Bounties",
             `${enabled ? "Defeat wanted players to claim their bounty." : "Bounties are disabled; existing rewards are preserved."}\n${rows.length} active bounties | Page ${page + 1}/${pages}${warning}`,
         );
-        const actions = ["new"];
-        form.button("§2Place a new bounty", coin);
+        const actions = [];
+        if (enabled) {
+            form.button("§2Place a new bounty", coin);
+            actions.push("new");
+        }
         for (const row of rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
             form.button(`§8${getSavedPlayerNameByIdentityId(row.identityId) ?? row.name}\n§d${formatCents(row.total)}`, coin);
             actions.push(row);

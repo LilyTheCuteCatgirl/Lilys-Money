@@ -261,9 +261,7 @@ test("bounty command rejects invalid actions and search arguments", async (t) =>
 
 test("self-bounties stack and debit the owner; only another player can claim them", async (t) => {
     const f = await setup(t);
-    const run = await registerCommand(f);
-    run("add", "Buyer", 1.25);
-    while (f.scheduled.length) await f.scheduled.shift()();
+    assert.equal(f.addBounty(f.buyer, { identityId: "8", name: "Buyer" }, 125).ok, true);
     assert.equal(f.addBounty(f.buyer, { identityId: "8", name: "Buyer" }, 200).ok, true);
     assert.equal(f.balance(f.buyer), 675);
     assert.equal(f.readBounty("8").total, 325);
@@ -399,4 +397,72 @@ test("bounty settings convert dollars to cents and notification category is inde
     state.options = { bounty: true, other: false };
     enqueueCard(state, 125, "Bounty claimed: Wanted", 1);
     assert.equal(state.rows[0].group, "bounty");
+});
+
+test("insufficient bounty funds report both amounts without settling or logging", async (t) => {
+    const f = await setup(t);
+    const result = f.addBounty(f.buyer, target, 1100);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Balance: §e\$10\.00§c, needed: §e\$11\.00/);
+    assert.equal(f.balance(f.buyer), 1000);
+    assert.equal(f.readBounty("9"), undefined);
+    assert.equal(f.events.length, 0);
+});
+
+test("successful bounty placements, claims and refunds report the resulting balance", async (t) => {
+    const f = await setup(t);
+    assert.equal(f.addBounty(f.buyer, target, 125).ok, true);
+    assert.match(f.buyer.messages.at(-1), /New balance: §e\$8\.75/);
+    assert.equal(f.claimBounty(f.seller, "9").ok, true);
+    assert.match(f.seller.messages.at(-1), /New balance: §e\$1\.25/);
+    assert.equal(f.addBounty(f.buyer, target, 100).ok, true);
+    assert.equal(f.refundBounty(f.seller, f.readBounty("9")).ok, true);
+    assert.match(f.buyer.messages.at(-1), /New balance: §e\$8\.75/);
+});
+
+test("empty player searches report a useful message without opening an empty form", async (t) => {
+    const f = await setup(t);
+    const { openBountyPlacement } = await f.load("scripts/modules/bounty/ui.js");
+    f.buyer.nextForm = () => assert.fail("An empty search should not open a form");
+    await openBountyPlacement(f.buyer, "not-a-known-player");
+    assert.match(f.buyer.messages.at(-1), /§cNo players match your search\./);
+    assert.equal(f.events.length, 0);
+});
+
+test("disabled bounty menu hides placement but still permits admin refunds", async (t) => {
+    const f = await setup(t);
+    assert.equal(f.addBounty(f.buyer, target, 125).ok, true);
+    f.saveServerOptions({ bounties: false });
+    const ui = await f.load("node_modules/@minecraft/server-ui/index.js");
+    ui.ActionFormData.prototype.title = function (text) {
+        this.caption = text;
+
+        return this;
+    };
+    ui.ActionFormData.prototype.button = function (text) {
+        (this.buttons ??= []).push(text);
+
+        return this;
+    };
+    const steps = [
+        { title: "Bounties", buttons: ["Wanted", "Close"], selection: 0 },
+        { title: "Wanted", buttons: ["Cancel bounty and refund contributors", "Back"], selection: 0 },
+        { title: "Refund bounty", buttons: ["Confirm refund", "Cancel"], selection: 0 },
+        { title: "Bounties", buttons: ["Close"], canceled: true },
+    ];
+    ui.ActionFormData.prototype.show = function () {
+        const step = steps.shift();
+        assert.ok(step);
+        assert.ok(this.caption.includes(step.title));
+        assert.equal(this.buttons.length, step.buttons.length);
+        for (const [i, label] of step.buttons.entries()) assert.ok(this.buttons[i].includes(label));
+
+        return step;
+    };
+    await f.load("scripts/modules/ui/8crafterUiAuto.js");
+    const { openBounties } = await f.load("scripts/modules/bounty/ui.js");
+    await openBounties(f.seller);
+    assert.equal(steps.length, 0);
+    assert.equal(f.balance(f.buyer), 1000);
+    assert.equal(f.readBounty("9"), undefined);
 });

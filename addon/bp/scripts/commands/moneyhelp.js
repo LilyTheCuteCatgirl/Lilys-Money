@@ -123,11 +123,11 @@ const COMMAND_PAGES = [
         icon: "textures/items/gold_ingot",
         buttonText: "Request, accept or decline",
         body:
-            "§a/payrequest <player> <amount>§r\\nAsk an online player to pay you, e.g. /payrequest Steve 12.75.\\n\\n" +
-            "§a/payaccept [name]§r\\nPay the requester. With multiple requests, specify one name. Quote names containing spaces.\\n\\n" +
-            "§a/paydeny [name]§r\\nDecline one request or leave out the name to decline all.\\n\\n" +
+            "§a/payrequest <player> <amount>§r\nAsk an online player to pay you, e.g. /payrequest Steve 12.75.\n\n" +
+            "§a/payaccept [name]§r\nPay the requester. With multiple requests, specify one name. Quote names containing spaces.\n\n" +
+            "§a/paydeny [name]§r\nDecline one request or leave out the name to decline all.\n\n" +
             "Only completed payments appear in money history. Requests expire after 60 seconds or when either player leaves. " +
-            "A failed payment needs a new request. Wait 5 seconds between requests. Each player can receive 10 at once.\\n\\n" +
+            "A failed payment needs a new request. Wait 5 seconds between requests. Each player can receive 10 at once.\n\n" +
             "Use /moneysettings > Personal Settings > Payment Requests to stop incoming requests. Enabled by default.",
     },
     {

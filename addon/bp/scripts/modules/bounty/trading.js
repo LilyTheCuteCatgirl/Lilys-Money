@@ -1,6 +1,6 @@
 import { Player, world } from "@minecraft/server";
 import { serverOptions } from "../settings/server.js";
-import { ensureMoneyObjectives } from "../economy/balance.js";
+import { ensureMoneyObjectives, getBalanceCents } from "../economy/balance.js";
 import { formatCents } from "../economy/formatting.js";
 import { changeTradeBalance, runTrade } from "../economy/trade.js";
 import { logMoneyEvent, getMoneyLoggingEnabled } from "../logging/moneylogging.js";
@@ -120,6 +120,9 @@ export function addBounty(player, target, amount) {
     const { dollarsObj, centsObj } = ensureMoneyObjectives();
     if (!dollarsObj || !centsObj) return failure("Balances unavailable.");
 
+    const balance = getBalanceCents(dollarsObj, centsObj, player);
+    if (balance < amount) return failure(`Not enough money. Balance: §e${formatCents(balance)}§c, needed: §e${formatCents(amount)}§c.`);
+
     const existing = readBounty(target.identityId);
     const record = existing ?? { v: 1, identityId: target.identityId, name: target.name, total: 0, contributions: [] };
     if (!validAmount(record.total + amount)) return failure("This bounty would exceed the maximum reward.");
@@ -143,7 +146,10 @@ export function addBounty(player, target, amount) {
     if (!ok) return blocked ? unavailable() : failure("Bounty placement failed. Check your balance and the Content Log.");
     receipt("BOUNTY_ADD", player, target, amount, balanceAfter, record.total, player);
     safeEffect(() =>
-        sendChat(player, `§aPlaced §e${formatCents(amount)}§a on §f${target.name}§a. Total bounty: §e${formatCents(record.total)}§a.`),
+        sendChat(
+            player,
+            `§aPlaced §e${formatCents(amount)}§a on §f${target.name}§a. Total bounty: §e${formatCents(record.total)}§a. New balance: §e${formatCents(balanceAfter)}§a.`,
+        ),
     );
     safeEffect(() => {
         const wanted = onlineByIdentity().get(target.identityId);
@@ -180,7 +186,12 @@ export function claimBounty(killer, victimId) {
         return failure("Bounty claim failed.");
     }
     receipt("BOUNTY_CLAIM", killer, record, record.total, balanceAfter, 0, killer);
-    safeEffect(() => sendChat(killer, `§aClaimed §e${formatCents(record.total)}§a for defeating §f${record.name}§a!`));
+    safeEffect(() =>
+        sendChat(
+            killer,
+            `§aClaimed §e${formatCents(record.total)}§a for defeating §f${record.name}§a! New balance: §e${formatCents(balanceAfter)}§a.`,
+        ),
+    );
     announce(`§r<§dLily's Money §r- §eBounty§r> §f${killer.name} §aclaimed §e${formatCents(record.total)}§a on §f${record.name}§a!`);
 
     return { ok: true, total: record.total };
@@ -228,7 +239,12 @@ export function refundBounty(admin, snapshot) {
         const player = online.get(contribution.identityId);
         receipt("BOUNTY_REFUND", player ?? contribution, record, contribution.amount, balanceAfter, remaining, player);
         if (player)
-            safeEffect(() => sendChat(player, `§aRefunded §e${formatCents(contribution.amount)}§a from the bounty on §f${record.name}§a.`));
+            safeEffect(() =>
+                sendChat(
+                    player,
+                    `§aRefunded §e${formatCents(contribution.amount)}§a from the bounty on §f${record.name}§a. New balance: §e${formatCents(balanceAfter)}§a.`,
+                ),
+            );
     }
 
     return { ok: true, total: record.total };
