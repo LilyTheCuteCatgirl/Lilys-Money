@@ -100,7 +100,7 @@ function buildSearchText(auction) {
     return `${id} ${short} ${spaced} ${name} ${seller} ${lore} ${enchants}`;
 }
 
-export function searchAuctions(query, ah = loadAh()) {
+export function searchAuctions(query, ah = loadAh(), sort = serverOptions().sort) {
     const tokens = searchTokens(query);
     const active = ah.auctions.filter((a) => a.status === "active");
 
@@ -111,7 +111,6 @@ export function searchAuctions(query, ah = loadAh()) {
               return tokens.every((token) => text.includes(token));
           })
         : active;
-    const sort = serverOptions().sort;
 
     return matches.sort(
         (a, b) =>
@@ -125,7 +124,19 @@ export function findAuctionById(id) {
     return ah.auctions.find((a) => a.id === String(id)) ?? null;
 }
 
+// Other economy features can share the existing expiry schedule without importing their modules here.
+const expiryTasks = new Set();
+export function registerExpiryTask(task) {
+    expiryTasks.add(task);
+}
 configuredInterval("expiry", (ticks) => {
+    for (const task of expiryTasks) {
+        try {
+            task(ticks);
+        } catch (error) {
+            console.warn(`[LilyMoney expiry] ${error}`);
+        }
+    }
     try {
         if (!serverOptions().auctions) return;
         advanceAhClock(ticks);

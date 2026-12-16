@@ -70,7 +70,7 @@ export function syncMoneyHud(player) {
             const old = session.state.options;
             if (
                 old &&
-                ["notifications", "job", "shop", "auction", "payment", "bounty", "admin", "other", "spending"].some(
+                ["notifications", "job", "shop", "auction", "payment", "bounty", "order", "admin", "other", "spending"].some(
                     (key) => old[key] !== options[key],
                 )
             ) {

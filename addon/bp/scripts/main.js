@@ -28,8 +28,13 @@ import { registerMoneySettingsCommand } from "./commands/moneysettings.js";
 import { registerMoneyHelpCommand } from "./commands/moneyhelp.js";
 import { registerJobCommand } from "./commands/job.js";
 import { registerBountyCommand } from "./commands/bounty.js";
+import { registerOrderCommand } from "./commands/order.js";
+import { registerExpiryTask } from "./modules/auction/listings.js";
+import { tickOrders } from "./modules/order/trading.js";
 import { registerAhCommand } from "./commands/ah.js";
 import { initializeMoneyLogging, logPlayerJoin } from "./modules/logging/moneylogging.js";
+
+registerExpiryTask(tickOrders);
 
 function configTicks(key, fallback) {
     const n = Math.floor(Number(CONFIG[key] ?? fallback));
@@ -217,4 +222,5 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
     registerJobCommand(customCommandRegistry);
     registerAhCommand(customCommandRegistry);
     registerBountyCommand(customCommandRegistry);
+    registerOrderCommand(customCommandRegistry);
 });

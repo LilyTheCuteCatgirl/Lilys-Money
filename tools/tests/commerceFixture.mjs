@@ -3,9 +3,10 @@ import { packFixture } from "./packFixture.mjs";
 export async function commerceFixture(t) {
     const fixture = await packFixture(t);
     const { world, load, properties } = fixture;
-    const { ItemStack, Player } = await load("node_modules/@minecraft/server/index.js");
+    const { ItemStack, Player, DisplaySlotId } = await load("node_modules/@minecraft/server/index.js");
     const { CONFIG } = await load("scripts/config.js");
     properties.set(CONFIG.TRANSACTION_LOGGING_DP_KEY, false);
+    Object.assign(DisplaySlotId, { Sidebar: "sidebar", BelowName: "belowname" });
     function objective() {
         const scores = new Map();
 
@@ -18,9 +19,22 @@ export async function commerceFixture(t) {
     }
     const dollars = objective();
     const cents = objective();
+    const displays = new Map();
+    const objectives = new Map([
+        [CONFIG.MONEY_DOLLAR_OBJECTIVE, dollars],
+        [CONFIG.MONEY_CENT_OBJECTIVE, cents],
+    ]);
     world.scoreboard = {
-        getObjectiveAtDisplaySlot: () => undefined,
-        getObjective: (id) => (id === CONFIG.MONEY_DOLLAR_OBJECTIVE ? dollars : cents),
+        getObjectiveAtDisplaySlot: (slot) => displays.get(slot),
+        setObjectiveAtDisplaySlot: (slot, value) => displays.set(slot, value),
+        clearObjectiveAtDisplaySlot: (slot) => displays.delete(slot),
+        getObjective: (id) => objectives.get(id),
+        addObjective: (id) => {
+            const value = { id, ...objective() };
+            objectives.set(id, value);
+
+            return value;
+        },
     };
     const online = [];
     world.getAllPlayers = () => online;

@@ -149,7 +149,7 @@ test("Auction results keep listing details with zero, one and many enchantments,
     }));
     saveAh({ v: 1, nextId: 22, nextSoldMessageId: 1, auctions, soldMessages: [] });
     const inspect = (form) => {
-        const labels = form.buttons.slice(1, 4).map((b) => b.text);
+        const labels = form.buttons.slice(3, 6).map((b) => b.text);
         assert.deepEqual(labels, [
             "Enchanted Book x1 Mending I +2 more\n$1.25 | Seller",
             "Diamond Sword x1 Mending I\n$1.25 | Seller",
@@ -164,5 +164,90 @@ test("Auction results keep listing details with zero, one and many enchantments,
         ["My AH Items", "Previous Page", (form) => assert.match(form.description, /Page 2\/2/)],
         ["My AH Items", "Back"],
         ["Auction House", "Close"],
+    ]);
+});
+
+test("Auction browse search and sort controls preserve context without changing server defaults", async (t) => {
+    const f = await uiFixture(t);
+    const { openAhEntry } = await f.load("scripts/modules/auction/ui.js");
+    const { saveAh } = await f.load("scripts/modules/auction/storage.js");
+    const { serverOptions, saveServerOptions } = await f.load("scripts/modules/settings/server.js");
+    saveServerOptions({ sort: "Newest" });
+    const auctions = [
+        ["stone", 100, 1],
+        ["redstone", 300, 2],
+        ["diamond", 200, 3],
+    ].map(([type, price, createdAt], i) => ({
+        id: String(i + 1),
+        createdAt,
+        sellerIdentityId: "7",
+        sellerName: "Seller",
+        amount: 1,
+        price,
+        template: { typeId: `minecraft:${type}` },
+    }));
+    saveAh({ v: 1, nextId: 4, nextSoldMessageId: 1, auctions, soldMessages: [] });
+    const names = (form) => form.buttons.slice(3, 6).map((b) => b.text.split("\n")[0]);
+    await f.walk(f.buyer, () => openAhEntry(f.buyer), [
+        [
+            "Auction House",
+            "Sort: Newest",
+            (form) => {
+                assert.deepEqual(
+                    form.buttons.slice(0, 3).map((b) => b.text),
+                    ["My Items", "Search Items", "Sort: Newest"],
+                );
+                assert.deepEqual(names(form), ["Diamond x1", "Redstone x1", "Stone x1"]);
+            },
+        ],
+        ["Auction House", "Sort: Cheapest", (form) => assert.deepEqual(names(form), ["Stone x1", "Diamond x1", "Redstone x1"])],
+        ["Auction House", "Search Items", (form) => assert.deepEqual(names(form), ["Redstone x1", "Diamond x1", "Stone x1"])],
+        ["Search Items", ["stone"]],
+        [
+            "AH Search: stone",
+            "Redstone x1",
+            (form) => {
+                assert.match(form.description, /Sort: Most Expensive/);
+                assert.deepEqual(
+                    form.buttons.slice(3, 5).map((b) => b.text.split("\n")[0]),
+                    ["Redstone x1", "Stone x1"],
+                );
+            },
+        ],
+        ["Redstone", "Back"],
+        ["AH Search: stone", "Search Items"],
+        ["Search Items"],
+        ["AH Search: stone", "Clear Search"],
+        ["Auction House", "My Items", (form) => assert.match(form.description, /Sort: Most Expensive/)],
+        ["My AH Items", "Back"],
+        ["Auction House", "Close", (form) => assert.match(form.description, /Sort: Most Expensive/)],
+    ]);
+    assert.equal(serverOptions().sort, "Newest");
+    await f.walk(f.buyer, () => openAhEntry(f.buyer), [
+        ["Auction House", "Close", (form) => assert.match(form.description, /Sort: Newest/)],
+    ]);
+});
+
+test("Order main menu keeps creation in My Orders and retains item-specific shortcut", async (t) => {
+    const f = await uiFixture(t);
+    const { ItemTypes } = await f.load("node_modules/@minecraft/server/index.js");
+    ItemTypes.getAll = () => [{ id: "minecraft:diamond" }];
+    const { openOrders } = await f.load("scripts/modules/order/ui.js");
+    await f.walk(f.buyer, () => openOrders(f.buyer), [
+        [
+            "Lily's Money - Orders",
+            "My Orders",
+            (form) => {
+                assert.deepEqual(
+                    form.buttons.map((b) => b.text),
+                    ["My Orders", "Search Items", "Sort: Newest", "Close"],
+                );
+            },
+        ],
+        ["My Orders", "Back", (form) => assert.equal(form.buttons[0].text, "Create New Order")],
+        ["Lily's Money - Orders", "Close"],
+    ]);
+    await f.walk(f.buyer, () => openOrders(f.buyer, "minecraft:diamond"), [
+        ["Orders - Diamond", undefined, (form) => assert.equal(form.buttons[0].text, "Create Diamond Order")],
     ]);
 });

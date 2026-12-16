@@ -23,6 +23,7 @@ function cardGroup(description, key) {
     if (/^(Shop:|Bought |Sold )/.test(description)) return "shop";
     if (description.startsWith("Auction:")) return "auction";
     if (description.startsWith("Bounty")) return "bounty";
+    if (description.startsWith("Order:")) return "order";
     if (/^(Paid |Received from )/.test(description)) return "payment";
     if (["Money added", "Money removed", "Balance set"].includes(description)) return "admin";
 
@@ -105,8 +106,13 @@ function notificationLine(row, now, options) {
     let count = options?.quantity !== false && (row.count > 1 || row.key.startsWith("job:break:")) ? ` §cx${row.count}` : "";
     let label =
         options?.names === false
-            ? ({ job: "Job reward", shop: "Shop transaction", auction: "Auction transaction", bounty: "Bounty transaction" }[row.group] ??
-              row.description)
+            ? ({
+                  job: "Job reward",
+                  shop: "Shop transaction",
+                  auction: "Auction transaction",
+                  bounty: "Bounty transaction",
+                  order: "Order transaction",
+              }[row.group] ?? row.description)
             : row.description;
     if (row.itemQuantity !== undefined && options?.quantity !== false) {
         if (options?.names === false) count = ` §cx${row.itemQuantity}`;

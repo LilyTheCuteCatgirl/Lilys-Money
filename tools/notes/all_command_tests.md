@@ -51,7 +51,21 @@ that should be posible and should work with "->" and what they shouldd show
 - Check HUD, sounds, announcements setting and history with logging on/off. Verify old worlds, balances and existing features remain unchanged.
 
 ## Money display settings
-- In a new world, verify the HUD is on and actionbar, sidebar and below-name are off.
+- In a new world, verify the HUD, sidebar and below-name are on and actionbar is off.
 - Personal Settings > HUD & Appearance > Basic HUD Settings: enable the actionbar, toggle the HUD independently, check changes in balance and number formatting, then disable the actionbar and let it fade.
 - Rejoin and restart the world; verify personal choices persist and unconfigured players follow Default Player Settings.
 - Admin: General Economy > Enable Below-Name Money Display. Verify whole dollars under other players’ names, then enable the sidebar at the same time. Toggle either off independently. Verify balances, joins, leaves, and unrelated scoreboard displays are unaffected.
+
+## /order
+- /order opens newest-first orders with My Orders, Search Items and Sort first; Create New Order is inside My Orders. /order diamond opens matching orders highest unit price first, with Create Diamond Order first. Verify native autocomplete and item IDs.
+- Create an order for 64 diamonds at $1.25/item. Check confirmation shows $80.00; cancel once, then confirm. Verify one ORDER_CREATE and exactly $80 deducted.
+- A supplier delivers 20; verify $25 paid, 20 ready to collect, 44 still needed and $55 reserved. Test two suppliers with the same open confirmation: stale confirmation cannot remove items or pay twice.
+- Verify renamed, enchanted, damaged, locked, custom-data, special containers and unsupported items are rejected without removing anything. Test insufficient balance and full supplier balance.
+- Collect part/all of delivered items, including with a nearly full inventory. Confirm no items are dropped, deleted or duplicated; cancel remaining order and verify unused escrow is returned and delivered items remain.
+- Test an offline buyer, restart, expiry while /ah disabled, offline refund, refund exceeding balance cap and later recovery. Test disabled orders: no new orders or deliveries, collection/refund remains possible.
+- Test log types ORDER_CREATE, ORDER_FULFILL and ORDER_REFUND, order HUD filter, sound, admin settings, stale forms, and all old commands.
+
+
+## Auction house browse controls
+- /ah opens with My Items, Search Items and Sort. Search by item name, ID, seller or enchantment, cancel the search form, and clear the filter. Try no matches.
+- Cycle Newest, Cheapest and Most Expensive (total listing price). Check ordering, pagination and that the selected sort remains after visiting an auction or My Items. A new /ah session starts with the admin-configured default; other players are unaffected.

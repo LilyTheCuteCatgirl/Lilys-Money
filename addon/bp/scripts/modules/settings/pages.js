@@ -50,6 +50,7 @@ export const pages = {
             ["Shop Settings", "textures/blocks/chest_front"],
             ["Auction House Settings", "textures/items/diamond"],
             ["Bounty Settings", "textures/items/gold_ingot"],
+            ["Order Settings", "textures/items/paper"],
             ["Jobs Settings", "textures/items/iron_pickaxe"],
             ["Logging & History", "textures/items/book_writable"],
             ["Advanced Performance", "textures/items/comparator"],

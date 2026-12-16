@@ -64,6 +64,9 @@ export const MONEY_LOG_EVENT = Object.freeze({
     BOUNTY_ADD: "BOUNTY_ADD",
     BOUNTY_CLAIM: "BOUNTY_CLAIM",
     BOUNTY_REFUND: "BOUNTY_REFUND",
+    ORDER_CREATE: "ORDER_CREATE",
+    ORDER_FULFILL: "ORDER_FULFILL",
+    ORDER_REFUND: "ORDER_REFUND",
     SHOP_BUY: "SHOP_BUY",
     SHOP_SELL: "SHOP_SELL",
     AH_BUY: "AH_BUY",
@@ -2328,6 +2331,25 @@ function normalizeMoneyEvent(type, data) {
             ];
         }
 
+        case MONEY_LOG_EVENT.ORDER_CREATE:
+        case MONEY_LOG_EVENT.ORDER_FULFILL:
+        case MONEY_LOG_EVENT.ORDER_REFUND: {
+            const actor = actorInfo(data?.actor);
+            const owner = actorInfo(data?.target);
+
+            return [
+                actor.identityId,
+                actor.name,
+                owner.identityId,
+                owner.name,
+                cleanText(data?.orderId),
+                cleanText(data?.itemId),
+                quantity,
+                amount,
+                balanceAfter,
+                safeInteger(data?.escrowAfter, null),
+            ];
+        }
         case MONEY_LOG_EVENT.SHOP_BUY:
         case MONEY_LOG_EVENT.SHOP_SELL: {
             const player = actorInfo(data?.player ?? data?.actor);

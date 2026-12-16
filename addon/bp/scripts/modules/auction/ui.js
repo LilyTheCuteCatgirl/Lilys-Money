@@ -22,6 +22,7 @@ import { claimExpiredAuction, buyAuction, cancelAuction, listAuctionFromSlot } f
 import { getInventoryContainer } from "../inventory/items.js";
 
 const AH_PAGE_SIZE = Math.max(1, Math.floor(Number(CONFIG.AH_PAGE_SIZE ?? 20)));
+const AH_SORTS = ["Newest", "Cheapest", "Most Expensive"];
 
 const AH_FULLSCREEN_UI = "§a§n§d§e§x§d§b§_§f§u§l§l§s§c§r§e§e§n§_§l§o§n§g§_§f§o§r§m§r";
 
@@ -159,8 +160,11 @@ export async function openAhEntry(player, rawArg = "") {
     return openAhBrowse(player, arg, 0, checkedAuctions);
 }
 
-async function openAhBrowse(player, query = "", page = 0, checkedAuctions) {
-    const matches = searchAuctions(query, checkedAuctions);
+async function openAhBrowse(player, query = "", page = 0, checkedAuctions, sort = serverOptions().sort) {
+    if (!serverOptions().auctions) return openMyAhItems(player);
+    if (!AH_SORTS.includes(sort)) sort = AH_SORTS[0];
+
+    const matches = searchAuctions(query, checkedAuctions, sort);
     const totalPages = Math.max(1, Math.ceil(matches.length / AH_PAGE_SIZE));
     page = Math.max(0, Math.min(totalPages - 1, Math.floor(Number(page) || 0)));
 
@@ -168,9 +172,7 @@ async function openAhBrowse(player, query = "", page = 0, checkedAuctions) {
     const shown = matches.slice(start, start + AH_PAGE_SIZE);
 
     const title = query ? `AH Search: ${query}` : "Auction House";
-    const body = query
-        ? `§l${matches.length} matches. Cheapest first. Page ${page + 1}/${totalPages}`
-        : `§lNewest auctions. Page ${page + 1}/${totalPages}`;
+    const body = `§l${matches.length} ${query ? "matches" : "active auctions"}. Page ${page + 1}/${totalPages}\n§8Sort: §f${sort}`;
 
     const form = new ActionFormData().title(ahTitle(title)).body(body);
     const actions = [];
@@ -178,6 +180,15 @@ async function openAhBrowse(player, query = "", page = 0, checkedAuctions) {
     if (!query) {
         form.button("§d§lMy Items", "textures/blocks/chest_front");
         actions.push({ type: "my" });
+    }
+
+    form.button("§8§lSearch Items", "textures/items/compass_item");
+    actions.push({ type: "search" });
+    form.button(`§8§lSort: ${sort}`, "textures/ui/settings_glyph_color_2x");
+    actions.push({ type: "sort" });
+    if (query) {
+        form.button("§8§lClear Search", "textures/ui/arrow_left");
+        actions.push({ type: "clear" });
     }
 
     for (const a of shown) {
@@ -203,9 +214,21 @@ async function openAhBrowse(player, query = "", page = 0, checkedAuctions) {
 
     const action = actions[res.selection];
     if (!action || action.type === "close") return;
-    if (action.type === "my") return openMyAhItems(player, 0);
-    if (action.type === "page") return openAhBrowse(player, action.query, action.page);
-    if (action.type === "view") return openAuctionDetails(player, action.id, { type: "browse", query: action.query, page: action.page });
+    if (action.type === "my") return openMyAhItems(player, 0, { query, page, sort });
+    if (action.type === "page") return openAhBrowse(player, action.query, action.page, undefined, sort);
+    if (action.type === "sort") return openAhBrowse(player, query, 0, undefined, AH_SORTS[(AH_SORTS.indexOf(sort) + 1) % AH_SORTS.length]);
+    if (action.type === "clear") return openAhBrowse(player, "", 0, undefined, sort);
+    if (action.type === "search") {
+        const response = await new ModalFormData()
+            .title(ahTitle("Search Items"))
+            .textField("Search item name, ID, seller or enchantment", "diamond", { defaultValue: query })
+            .show(player);
+        if (response.canceled || typeof response.formValues?.[0] !== "string") return openAhBrowse(player, query, page, undefined, sort);
+
+        return openAhBrowse(player, response.formValues[0].trim(), 0, undefined, sort);
+    }
+    if (action.type === "view")
+        return openAuctionDetails(player, action.id, { type: "browse", query: action.query, page: action.page, sort });
 }
 
 async function openAuctionDetails(player, auctionId, back = { type: "browse", query: "", page: 0 }) {
@@ -254,9 +277,9 @@ async function openAuctionDetails(player, auctionId, back = { type: "browse", qu
 }
 
 async function openBack(player, back) {
-    if (back?.type === "my") return openMyAhItems(player, back.page ?? 0);
+    if (back?.type === "my") return openMyAhItems(player, back.page ?? 0, back.browse);
 
-    return openAhBrowse(player, back?.query ?? "", back?.page ?? 0);
+    return openAhBrowse(player, back?.query ?? "", back?.page ?? 0, undefined, back?.sort);
 }
 
 async function openBuyAuctionConfirm(player, auctionId, back) {
@@ -288,7 +311,7 @@ async function openBuyAuctionConfirm(player, auctionId, back) {
     return afterTrade(player, buyAuction(player, auctionId), auctionId, back);
 }
 
-async function openMyAhItems(player, page = 0) {
+async function openMyAhItems(player, page = 0, browse) {
     const ah = loadAh();
     const mine = getPlayerAuctions(ah, player).sort((a, b) => {
         if (a.status !== b.status) return a.status === "active" ? -1 : 1;
@@ -343,13 +366,14 @@ async function openMyAhItems(player, page = 0) {
     actions.push({ type: "back" });
 
     const res = await form.show(player);
-    if (res.canceled || actions[res.selection]?.type === "back") return serverOptions().auctions ? openAhBrowse(player, "", 0) : undefined;
+    if (res.canceled || actions[res.selection]?.type === "back")
+        return serverOptions().auctions ? openAhBrowse(player, browse?.query ?? "", browse?.page ?? 0, undefined, browse?.sort) : undefined;
 
     const action = actions[res.selection];
     if (!action) return;
-    if (action.type === "sell") return openAhInventoryPicker(player, { type: "my", page });
-    if (action.type === "page") return openMyAhItems(player, action.page);
-    if (action.type === "view") return openAuctionDetails(player, action.id, { type: "my", page });
+    if (action.type === "sell") return openAhInventoryPicker(player, { type: "my", page, browse });
+    if (action.type === "page") return openMyAhItems(player, action.page, browse);
+    if (action.type === "view") return openAuctionDetails(player, action.id, { type: "my", page, browse });
 }
 
 async function openCancelAuctionConfirm(player, auctionId, back) {
@@ -499,7 +523,7 @@ function afterTrade(player, destination, auctionId, back) {
         case "details":
             return openAuctionDetails(player, auctionId, back);
         case "mine":
-            return openMyAhItems(player, back?.page ?? 0);
+            return openMyAhItems(player, back?.page ?? 0, back?.browse);
         case "browse":
             return openBack(player, back);
     }

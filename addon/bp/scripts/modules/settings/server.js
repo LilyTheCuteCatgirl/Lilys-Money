@@ -12,6 +12,11 @@ const initial = {
     maxItems: CONFIG.SHOP_MAX_TRADE_AMOUNT,
     search: CONFIG.SHOP_MAX_SEARCH_RESULTS,
     auctions: true,
+    orders: true,
+    orderActive: 20,
+    orderQuantity: 1000000,
+    orderMinimum: 1,
+    orderDays: 30,
     bounties: true,
     bountyAnnouncements: true,
     bountyMinimum: 100,
@@ -75,7 +80,7 @@ export const serverFields = {
     "Jobs & Auction Timing": [
         ["stats", "Job Statistics Save Interval (ticks, after reload)", [400, 600, 1200]],
         ["cleanup", "Placed-Block Cleanup Interval (ticks, after reload)", [200, 400, 600]],
-        ["expiry", "Auction Expiration Check Interval (ticks, after reload)", [18000, 36000, 72000]],
+        ["expiry", "Auction & Order Expiration Check Interval (ticks, after reload)", [18000, 36000, 72000]],
     ],
     "Startup & Initialization Timing": [
         ["boot", "Initial Add-on Startup Delay (ticks, after reload)", [20, 40, 60]],

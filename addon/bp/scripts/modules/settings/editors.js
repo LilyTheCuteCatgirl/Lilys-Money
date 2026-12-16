@@ -52,6 +52,7 @@ const personal = {
         ["auction", "Auction House Notifications"],
         ["payment", "Player Payment Notifications"],
         ["bounty", "Bounty Notifications"],
+        ["order", "Order Notifications"],
         ["admin", "Admin Money Change Notifications"],
         ["other", "Other Scoreboard Money Change Notifications"],
     ],
@@ -103,6 +104,39 @@ function money(raw) {
     if (amount <= 2147483647.99) return amount;
 }
 export function editorFor(name, p) {
+    if (name === "Order Settings")
+        return [
+            [
+                ["orders", "Enable Order Placement and Deliveries"],
+                [
+                    "orderActive",
+                    "Maximum Active Orders per Player (1–100)",
+                    "text",
+                    (raw) => (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 100 ? Number(raw) : undefined),
+                ],
+                [
+                    "orderQuantity",
+                    "Maximum Quantity per Order (1–1000000)",
+                    "text",
+                    (raw) => (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 1000000 ? Number(raw) : undefined),
+                ],
+                [
+                    "minimum",
+                    "Minimum Price per Item (dollars)",
+                    "text",
+                    (raw) => {
+                        const amount = money(raw);
+                        if (amount > 0) return amount;
+                    },
+                ],
+                ["orderDays", "Order Duration (days)", [1, 3, 7, 14, 30]],
+            ],
+            () => ({ ...serverOptions(), minimum: serverOptions().orderMinimum / 100 }),
+            ({ minimum, ...changes }) => {
+                if (minimum !== undefined) changes.orderMinimum = Math.round(minimum * 100);
+                saveServerOptions(changes);
+            },
+        ];
     if (name === "Bounty Settings")
         return [
             [

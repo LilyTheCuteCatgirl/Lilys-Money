@@ -1,10 +1,12 @@
 # bugs and things to fix
 
-// TODO: test /bounty in multiplayer (PvP melee/projectile attribution, offline placement/refunds, restart, balance caps and logging)
-    update the 8crafter application for BOUNTY_ADD, BOUNTY_CLAIM and BOUNTY_REFUND
+// Multiplayer /payrequest and /bounty gameplay tested successfully by Lily. Verify logging on/off, balance caps and exceptional recovery separately if not covered.
 
-// TODO: test /pay and accepted payment requests in multiplayer with logging on and off
-    check that only successful transfers create one normal PAY entry and verify balances after reconnecting
+// TODO: test /order in multiplayer (partial deliveries, simultaneous confirmations, offline refunds, collection, restart and logging)
+    update the 8crafter application for BOUNTY_ADD, BOUNTY_CLAIM, BOUNTY_REFUND, ORDER_CREATE, ORDER_FULFILL and ORDER_REFUND
+    order record payload: [actorIdentityId, actorName, ownerIdentityId, ownerName, orderId, itemId, quantity, amountCents, actorBalanceAfter, escrowAfter]
+
+// TODO: design shared economy rollback recovery and admin recovery workflow for locked bounty/order transactions
 
 // FIXME: make the placed block protection in /job persistent
     currently after 30 minutes or after restarting the world the addon forgets which blocks were placed by players
@@ -81,10 +83,6 @@
 # later planned ideas:
 
 - shop presets
-
-- /order system
-    /order -> opens a new ui with everything -> opens the first button being the my orders tab like in the /ah
-    /order <item (with autocomplete)> -> opens the ui to search for people who have ordered that item AND on the first button have the option to make a new order with that item
 
 - job presets
 

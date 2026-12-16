@@ -22,6 +22,7 @@ const expected = {
         "Shop Settings",
         "Auction House Settings",
         "Bounty Settings",
+        "Order Settings",
         "Jobs Settings",
         "Logging & History",
         "Advanced Performance",
@@ -346,7 +347,7 @@ test("legacy confirmBuy persists across reconnects while missing preferences inh
     assert.equal(prefs.getDisplayOptions(reconnect()).color, "Pink");
 });
 
-test("restored display options default off, retain legacy personal choices and save independently", async (t) => {
+test("restored display options respect current defaults, retain legacy personal choices and save independently", async (t) => {
     const f = await commerceFixture(t);
     const prefs = await f.load("scripts/modules/players/preferences.js");
     const { editorFor } = await f.load("scripts/modules/settings/editors.js");
@@ -371,8 +372,8 @@ test("restored display options default off, retain legacy personal choices and s
     assert.equal(read().actionbar, false);
     assert.equal(prefs.hasMoneyActionbar(f.seller), true);
     const [, readServer, saveServer] = editorFor("General Economy", f.buyer);
-    assert.equal(readServer().belowname, false);
-    saveServer({ belowname: true });
-    assert.equal(serverOptions().belowname, true);
-    assert.equal(serverOptions().sidebar, false);
+    assert.equal(readServer().belowname, true);
+    saveServer({ belowname: false });
+    assert.equal(serverOptions().belowname, false);
+    assert.equal(serverOptions().sidebar, true);
 });

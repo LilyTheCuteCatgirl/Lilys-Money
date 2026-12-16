@@ -592,7 +592,7 @@ test("admin defaults select the HUD and corner for unconfigured players, and per
         { selection: 1 },
         { selection: 1 },
         { formValues: [false, 1, false, true, 2, true, false, true, true, true, true] },
-        { selection: 7 },
+        { selection: 8 },
         { selection: 2 },
     ];
     f.buyer.nextForm = () => replies.shift();
@@ -662,6 +662,7 @@ test("world sidebar and below-name display reconcile joins, balances and leaves 
         },
     });
     f.online.push(f.buyer);
+    saveServerOptions({ sidebar: false, belowname: false });
     displayed.set("sidebar", { id: "another_pack" });
     displayed.set("belowname", { id: f.CONFIG.MONEY_DISPLAY_OBJECTIVE });
     clearLegacyMoneyDisplaySlots();

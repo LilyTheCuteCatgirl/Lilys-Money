@@ -27,7 +27,9 @@ const QUICK_START_BODY =
     "§8- §fUse §a/ah§f to browse player auctions.\n" +
     "§8- §fUse §a/ah sell§f to sell the item in your hand.\n" +
     "§8- §fUse §a/ah sell 500§f to quickly list your held stack for $500.\n\n" +
-    "§e§l5. Customize your display§r\n" +
+    "§e§l5. Request items§r\n" +
+    "§8- §fUse §a/order§f to create item orders or deliver items for money.\n\n" +
+    "§e§l6. Customize your display§r\n" +
     "§8- §fUse §e/moneysettings§f to edit your personal money display settings.\n\n" +
     "§8Need more details? Open the Commands section.";
 
@@ -259,6 +261,20 @@ const COMMAND_PAGES = [
             "§8- §fIf too many expired items pile up, the oldest expired item can be deleted.\n\n" +
             "§c§lShulker warning§r\n" +
             "§8- §fShulker boxes are blocked because their contents cannot be safely stored.",
+    },
+    {
+        name: "/order",
+        aliases: "",
+        type: "player",
+        icon: "textures/items/paper",
+        buttonText: "Request and deliver items",
+        body:
+            "§a§l/order§r\nBrowse active orders, newest first. My Orders is the first button.\n\n" +
+            "§a/order <item>§r\nBrowse orders for one item, highest unit price first. The first button creates an order for that item.\n\n" +
+            "§fCreate an order by entering a quantity and a price per item. The full cost is reserved on confirmation. Other players can deliver part or all of your order, even while you are offline.\n\n" +
+            "§fCollect delivered items from My Orders when you have inventory space. Cancel your remaining order to refund unspent money. Expired orders also refund unused money; delivered items never expire. If a refund cannot fit your balance, recover it from My Orders later.\n\n" +
+            "§cOnly supported plain stackable vanilla items are accepted. You cannot deliver to your own order.\n\n" +
+            "§fDefault limits: 20 active orders, 2304 items per order, $0.01 minimum unit price, 30 active-world days (24 hours at normal TPS). No fees. Admins can change these in Order Settings. Disabled orders still allow collection and refunds.",
     },
     {
         name: "/buy",
