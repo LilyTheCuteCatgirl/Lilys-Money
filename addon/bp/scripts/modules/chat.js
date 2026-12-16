@@ -1,5 +1,5 @@
 export function chatText(text) {
-    return "<§dLily's money§r> §r" + text;
+    return "§r<§dLily's money§r> " + text;
 }
 
 export function sendChat(player, text) {
