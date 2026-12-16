@@ -3,7 +3,7 @@ import { chatText, sendChat } from "../modules/chat.js";
 import { getCommandSource, isCommandBlock } from "../modules/commandSource.js";
 import { openBounties, openBountyPlacement } from "../modules/bounty/ui.js";
 
-const failure = (message) => ({ status: CustomCommandStatus.Failure, message: chatText(message) });
+const failure = (message) => ({ status: CustomCommandStatus.Failure, message: chatText(`§c${message}`) });
 const success = () => ({ status: CustomCommandStatus.Success });
 
 export function registerBountyCommand(registry) {

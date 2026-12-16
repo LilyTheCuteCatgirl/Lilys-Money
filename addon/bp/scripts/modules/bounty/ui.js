@@ -85,7 +85,7 @@ async function place(player, target) {
     const minimum = formatCents(serverOptions().bountyMinimum).slice(1);
     const response = await new ModalFormData()
         .title(title(`Bounty on ${target.name}`))
-        .textField(`Amount in dollars (minimum $${minimum})`, "1.00", { defaultValue: minimum })
+        .textField(`Amount in dollars (minimum §e$${minimum}§r)`, "1.00", { defaultValue: minimum })
         .show(player);
     if (response.canceled) return;
 
@@ -98,7 +98,7 @@ async function place(player, target) {
 
     const confirm = await menu(
         "Confirm bounty",
-        `Spend ${formatCents(parsed.cents)} on ${target.name}? Bounties cannot be cancelled by contributors.`,
+        `Spend §e${formatCents(parsed.cents)}§r on §f${target.name}§r?\n\n§cBounties cannot be cancelled by contributors.`,
     )
         .button("Confirm", "textures/ui/confirm")
         .button("Cancel", "textures/ui/cancel")
@@ -108,7 +108,7 @@ async function place(player, target) {
 
 async function details(player, id) {
     const record = readBounty(id);
-    if (!record) return sendChat(player, "This bounty is no longer active.");
+    if (!record) return sendChat(player, "§cThis bounty is no longer active.");
 
     const name = getSavedPlayerNameByIdentityId(id) ?? record.name;
     const form = menu(
@@ -133,14 +133,14 @@ async function details(player, id) {
     if (action === "refund") {
         const confirmation = await menu(
             "Refund bounty",
-            `Return ${formatCents(record.total)} to ${record.contributions.length} contributors?`,
+            `Return §e${formatCents(record.total)}§r to §e${record.contributions.length}§r contributors?`,
         )
             .button("Confirm refund", "textures/ui/confirm")
             .button("Cancel", "textures/ui/cancel")
             .show(player);
         if (!confirmation.canceled && confirmation.selection === 0) {
             const result = refundBounty(player, record);
-            if (result.ok) sendChat(player, `§aBounty cancelled. Refunded ${formatCents(result.total)}.`);
+            if (result.ok) sendChat(player, `§aBounty cancelled. Refunded §e${formatCents(result.total)}§a.`);
             else report(player, result);
         }
     }

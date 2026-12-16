@@ -112,7 +112,7 @@ export function addBounty(player, target, amount) {
     if (!serverOptions().bounties) return failure("Bounties are disabled.");
     if (!(player instanceof Player) || player.isValid === false) return failure("Player unavailable.");
     if (!validAmount(amount)) return failure("Invalid bounty amount.");
-    if (amount < serverOptions().bountyMinimum) return failure(`Minimum bounty: ${formatCents(serverOptions().bountyMinimum)}.`);
+    if (amount < serverOptions().bountyMinimum) return failure(`Minimum bounty: §e${formatCents(serverOptions().bountyMinimum)}§c.`);
 
     const actor = playerReference(player);
     if (!actor || !validId(target?.identityId) || typeof target.name !== "string") return failure("Target unavailable.");
@@ -142,12 +142,14 @@ export function addBounty(player, target, amount) {
     });
     if (!ok) return blocked ? unavailable() : failure("Bounty placement failed. Check your balance and the Content Log.");
     receipt("BOUNTY_ADD", player, target, amount, balanceAfter, record.total, player);
-    safeEffect(() => sendChat(player, `§aPlaced ${formatCents(amount)} on ${target.name}. Total bounty: ${formatCents(record.total)}.`));
+    safeEffect(() =>
+        sendChat(player, `§aPlaced §e${formatCents(amount)}§a on §f${target.name}§a. Total bounty: §e${formatCents(record.total)}§a.`),
+    );
     safeEffect(() => {
         const wanted = onlineByIdentity().get(target.identityId);
-        if (wanted) sendChat(wanted, `§eA bounty of ${formatCents(record.total)} is now on you.`);
+        if (wanted) sendChat(wanted, `§cA bounty of §e${formatCents(record.total)}§c is now on you.`);
     });
-    announce(`§r<§dLily's Money §r- §eBounty§r> ${target.name} now has a ${formatCents(record.total)} bounty!`);
+    announce(`§r<§dLily's Money §r- §eBounty§r> §f${target.name} §anow has a §e${formatCents(record.total)}§a bounty!`);
 
     return { ok: true, total: record.total };
 }
@@ -178,8 +180,8 @@ export function claimBounty(killer, victimId) {
         return failure("Bounty claim failed.");
     }
     receipt("BOUNTY_CLAIM", killer, record, record.total, balanceAfter, 0, killer);
-    safeEffect(() => sendChat(killer, `§aClaimed ${formatCents(record.total)} for defeating ${record.name}!`));
-    announce(`§r<§dLily's Money §r- §eBounty§r> ${killer.name} claimed ${formatCents(record.total)} on ${record.name}!`);
+    safeEffect(() => sendChat(killer, `§aClaimed §e${formatCents(record.total)}§a for defeating §f${record.name}§a!`));
+    announce(`§r<§dLily's Money §r- §eBounty§r> §f${killer.name} §aclaimed §e${formatCents(record.total)}§a on §f${record.name}§a!`);
 
     return { ok: true, total: record.total };
 }
@@ -225,7 +227,8 @@ export function refundBounty(admin, snapshot) {
         remaining -= contribution.amount;
         const player = online.get(contribution.identityId);
         receipt("BOUNTY_REFUND", player ?? contribution, record, contribution.amount, balanceAfter, remaining, player);
-        if (player) safeEffect(() => sendChat(player, `§aRefunded ${formatCents(contribution.amount)} from the bounty on ${record.name}.`));
+        if (player)
+            safeEffect(() => sendChat(player, `§aRefunded §e${formatCents(contribution.amount)}§a from the bounty on §f${record.name}§a.`));
     }
 
     return { ok: true, total: record.total };

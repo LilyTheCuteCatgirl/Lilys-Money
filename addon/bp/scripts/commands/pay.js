@@ -200,9 +200,9 @@ function request(origin, raw, value) {
         const name = JSON.stringify(source.name);
         sendChat(
             payer,
-            `§e${source.name}§r requests §a${formatCents(amount)}§r from you for 60 seconds.\n/payaccept ${name} to pay or /paydeny ${name} to decline.`,
+            `§f${source.name} §arequests §e${formatCents(amount)}§a from you for §e60 seconds§a.\n§e/payaccept ${name} §ato pay or §e/paydeny ${name} §cto decline.`,
         );
-        sendChat(source, `Requested ${formatCents(amount)} from ${payer.name}. Expires in 60 seconds.`);
+        sendChat(source, `§aRequested §e${formatCents(amount)}§a from §f${payer.name}§a. Expires in §e60 seconds§a.`);
     });
 
     return success();
@@ -222,9 +222,9 @@ function respond(origin, raw, accept) {
     }
     if (!selected.length) return failure("No matching pending payment request.");
     if (accept && selected.length !== 1) {
-        const list = selected.map((entry) => `${entry.name} ${formatCents(entry.amount)}`).join(", ");
+        const list = selected.map((entry) => `§f${entry.name} §e${formatCents(entry.amount)}`).join("§r, ");
 
-        return failure(`Choose one requester with /payaccept <name>. Pending: ${list}`);
+        return failure(`§cChoose one requester with §e/payaccept <name>§c. Pending: ${list}`);
     }
 
     system.run(() => {
@@ -239,9 +239,9 @@ function respond(origin, raw, accept) {
                 if (!live.includes(entry) || !pending.delete(entry)) continue;
                 denied++;
                 const requester = online.find((player) => player.id === entry.requester);
-                if (requester) sendChat(requester, `${payer.name} declined your request for ${formatCents(entry.amount)}.`);
+                if (requester) sendChat(requester, `§f${payer.name} §cdeclined your request for §e${formatCents(entry.amount)}§c.`);
             }
-            sendChat(payer, `Requests declined: ${denied}.`);
+            sendChat(payer, `§aRequests declined: §e${denied}§a.`);
 
             return;
         }
