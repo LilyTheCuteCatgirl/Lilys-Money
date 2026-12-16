@@ -82,10 +82,18 @@
 - shop presets
 
 - /order system
+    /order -> opens a new ui with everything -> opens the first button being the my orders tab like in the /ah
+    /order <item (with autocomplete)> -> opens the ui to search for people who have ordered that item AND on the first button have the option to make a new order with that item
 
 - /bounty system
+    /bounty -> opens a ui with all the names of the player that have a bounty on them classed from the person with the biggest bounty to the lowest and the first button being place a new bounty 
+    /bounty add <player> <number> -> add a bounty to a player if 2 ormore players add a bounty to the same player the bounty gets added so it becomes a bigger bounty
 
 - /payrequest
+    request pays for a player and have an option in the moneysettings to allow or not allow pay requests from other players (default on) if 2 players gave you a request you can deny one of them with /paydeny <name> and if theres only one and you do /paydeny it will deny all of your pending requests
+    /payrequest <player> <amount> 
+    /paydeny <optinal - player> 
+    /payaccept <optional - player>
 
 - job presets
 
