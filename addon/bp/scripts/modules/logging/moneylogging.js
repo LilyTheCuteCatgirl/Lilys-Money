@@ -950,7 +950,7 @@ function verifySavedShardRoundTrip(structureId, sourceEntity) {
         pageCount: sourceEntity.getDynamicProperty(E_PAGE_COUNT),
     };
 
-    const beforeIds = new Set();
+    const beforeIds = new Set([sourceEntity.id]);
 
     try {
         for (const entity of dimension.getEntities({ type: STORAGE_TYPE })) {
@@ -963,12 +963,26 @@ function verifySavedShardRoundTrip(structureId, sourceEntity) {
     }
 
     const placeAt = {
-        x: Math.floor(location.x) + 8,
-        y: Math.floor(location.y),
-        z: Math.floor(location.z),
+        x: Math.floor(location.x) - 1,
+        y: Math.floor(location.y) - 1,
+        z: Math.floor(location.z) - 1,
     };
 
     try {
+        for (const dx of [0, 2]) {
+            for (const dz of [0, 2]) {
+                const block = dimension.getBlock({
+                    x: placeAt.x + dx,
+                    y: placeAt.y + 1,
+                    z: placeAt.z + dz,
+                });
+
+                if (!block) {
+                    throw new Error("Verification area is not fully loaded.");
+                }
+            }
+        }
+
         world.structureManager.place(structureId, dimension, placeAt, {
             includeBlocks: false,
             includeEntities: true,
