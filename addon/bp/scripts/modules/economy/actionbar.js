@@ -41,7 +41,7 @@ function refresh() {
     }
 }
 
-export function syncMoneyActionbar(player) {
+export function syncMoneyActionbar(player, options) {
     const id = player.id;
     if (!hasMoneyActionbar(player) || player.isValid === false) {
         // Stop sending instead of clearing another add-on's actionbar message.
@@ -51,8 +51,14 @@ export function syncMoneyActionbar(player) {
     }
 
     const previous = active.get(id);
-    const options = getDisplayOptions(player);
+    options ??= getDisplayOptions(player);
     const compact = hasCompactMoney(player);
+    if (previous && previous.compact === compact && previous.options === options) {
+        previous.player = player;
+
+        return;
+    }
+
     const session = { player, options, compact, warned: previous?.warned };
     active.set(id, session);
     if (!previous || previous.compact !== compact || JSON.stringify(previous.options) !== JSON.stringify(options))

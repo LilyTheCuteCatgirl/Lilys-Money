@@ -3,7 +3,7 @@ import { recordHudChange } from "../hud/manager.js";
 import { normalizeItemId } from "../items/identifiers.js";
 import { stackMatchesTemplate, takeFromSlot, addTemplateItems, getCapacityForTemplate } from "../inventory/templateInventory.js";
 import { getTemplateForShopItem, shopMessage, shopItemTitle, getShopItemIcon } from "./catalog.js";
-import { loadShop } from "./storage.js";
+import { viewShop } from "./storage.js";
 import { templateKey, isPotionItem } from "../items/templates.js";
 import { ModalFormData, ActionFormData } from "@minecraft/server-ui";
 import { formatCents } from "../economy/formatting.js";
@@ -19,36 +19,36 @@ export function shopConfirmTitle(text) {
     return `${SHOP_CONFIRM_UI}${text}`;
 }
 
-function stackMatchesShopItem(stack, it) {
-    if (!stack) return false;
-
+function shopMatcher(it) {
     const itemId = normalizeItemId(it?.id);
-    if (!itemId) return false;
+    const template = it?.template && getTemplateForShopItem(it);
 
-    if (!it?.template) {
-        return stack.typeId === itemId;
-    }
+    return (stack) => {
+        if (!stack || !itemId) return false;
 
-    return stackMatchesTemplate(stack, getTemplateForShopItem(it));
+        return it.template ? stackMatchesTemplate(stack, template) : stack.typeId === itemId;
+    };
 }
 
 function countShopItems(container, it) {
+    const matches = shopMatcher(it);
     let count = 0;
 
     for (let i = 0; i < container.size; i++) {
         const s = container.getItem(i);
-        if (stackMatchesShopItem(s, it)) count += s.amount;
+        if (matches(s)) count += s.amount;
     }
 
     return count;
 }
 
 function removeShopItems(container, it, amount, onRollback) {
+    const matches = shopMatcher(it);
     let remaining = amount;
 
     for (let i = 0; i < container.size && remaining; i++) {
         const stack = container.getItem(i);
-        if (!stackMatchesShopItem(stack, it)) continue;
+        if (!matches(stack)) continue;
 
         const count = Math.min(stack.amount, remaining);
         takeFromSlot(container, i, count, onRollback);
@@ -60,7 +60,7 @@ function removeShopItems(container, it, amount, onRollback) {
 function offerAvailable(it, side) {
     const allowed = side === "buy" ? "allowBuy" : "allowSell";
 
-    return loadShop().categories.some((category) =>
+    return viewShop().categories.some((category) =>
         category.items.some(
             (entry) =>
                 entry.id === it.id &&

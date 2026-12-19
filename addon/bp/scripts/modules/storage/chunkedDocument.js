@@ -1,7 +1,16 @@
 import { world } from "@minecraft/server";
 
-function cloneDocument(data) {
-    return JSON.parse(JSON.stringify(data));
+function freezeDocument(value) {
+    if (value && typeof value === "object") {
+        if (Array.isArray(value)) {
+            for (const entry of value) freezeDocument(entry);
+        } else {
+            for (const key of Object.keys(value)) freezeDocument(value[key]);
+        }
+        Object.freeze(value);
+    }
+
+    return value;
 }
 
 function readDocument(base, version) {
@@ -47,21 +56,22 @@ function readDocument(base, version) {
 
 function chunkDocument(text) {
     const parts = [];
-    let part = "";
+    let start = 0;
     let bytes = 0;
 
-    for (const char of text) {
-        const code = char.codePointAt(0);
+    // Slice only at code-point boundaries, avoiding a string append per character.
+    for (let i = 0; i < text.length; i++) {
+        const code = text.codePointAt(i);
         const size = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
         if (bytes + size > 30000) {
-            parts.push(part);
-            part = "";
+            parts.push(text.slice(start, i));
+            start = i;
             bytes = 0;
         }
-        part += char;
         bytes += size;
+        if (size === 4) i++;
     }
-    parts.push(part);
+    parts.push(text.slice(start));
     if (parts.length >= 300) throw new Error("Document exceeds the existing chunk limit.");
 
     return parts;
@@ -88,7 +98,10 @@ function checkPreserved(input, decoded) {
 }
 
 export function createDocumentStore(base, version, { initial, empty, decode, legacyVersions = [] }) {
-    let cached;
+    // A validated revision has one serialized draft source and at most one
+    // immutable view shared by readers. Keep the original disk bytes separately.
+    let serialized;
+    let snapshotView;
     let source;
     let revision = 0;
     let blocked = false;
@@ -98,6 +111,7 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
         if (source) return;
         try {
             const snapshot = readDocument(base, version);
+            let cached;
             if (snapshot.raw === undefined) cached = initial();
             else if (snapshot.raw === "") cached = empty();
             else {
@@ -109,6 +123,10 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
                 cached = decode(parsed);
                 checkPreserved(parsed, cached);
             }
+
+            const normalized = JSON.stringify(cached);
+            serialized = normalized === snapshot.raw ? snapshot.raw : normalized;
+            snapshotView = undefined;
             source = snapshot;
         } catch (error) {
             console.warn(`[${base}] Database unavailable: ${error}`);
@@ -117,10 +135,15 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
     }
     function load() {
         refresh();
-        const draft = cloneDocument(cached);
+        const draft = JSON.parse(serialized);
         revisions.set(draft, revision);
 
         return draft;
+    }
+    function view() {
+        refresh();
+
+        return (snapshotView ??= freezeDocument(load()));
     }
     function current(draft) {
         if (revisions.has(draft) && revisions.get(draft) !== revision) throw new Error("Data changed while the menu was open.");
@@ -128,7 +151,8 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
     function stage(draft) {
         refresh();
         current(draft);
-        cached = cloneDocument(draft);
+        serialized = JSON.stringify(draft);
+        snapshotView = undefined;
         revision++;
     }
     function save(draft) {
@@ -156,7 +180,8 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
             for (let i = 0; i < Math.max(parts.length, disk.count); i++) write(base + ":part_" + i, parts[i] ?? "");
             const meta = JSON.stringify({ v: version, parts: parts.length });
             write(base + ":meta", meta);
-            cached = clean;
+            serialized = raw;
+            snapshotView = undefined;
             source = { meta, raw, count: parts.length };
             revision++;
 
@@ -177,5 +202,5 @@ export function createDocumentStore(base, version, { initial, empty, decode, leg
         }
     }
 
-    return { load, save, stage };
+    return { load, view, save, stage };
 }

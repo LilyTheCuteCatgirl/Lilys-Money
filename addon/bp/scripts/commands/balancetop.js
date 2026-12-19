@@ -28,7 +28,8 @@ function buildTopMoneyMessage(rows, page, perPage, viewer) {
     for (let i = 0; i < slice.length; i++) {
         const rank = start + i + 1;
         const r = slice[i];
-        text += `§e#${rank} §f${r.name} §8- §a${formatDisplayMoney(r.total, options, compact)}\n`;
+        const name = getSavedPlayerNameFromParticipant(r.identity) ?? "Unknown";
+        text += `§e#${rank} §f${name} §8- §a${formatDisplayMoney(r.total, options, compact)}\n`;
     }
 
     text += `§8Tip: /topmoney ${safePage + 1} for next page`;
@@ -65,7 +66,7 @@ function handleTopMoney(origin, pageArg) {
             const d = getScoreSafe(dollarsObj, ident);
             const c = getScoreSafe(centsObj, ident);
             rows.push({
-                name: getSavedPlayerNameFromParticipant(ident) ?? "Unknown",
+                identity: ident,
                 total: d * 100 + c,
             });
         }

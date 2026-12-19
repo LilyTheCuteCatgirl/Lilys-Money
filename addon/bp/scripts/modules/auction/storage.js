@@ -86,6 +86,9 @@ const auctionStore = createDocumentStore("lilymoney:ah_v1", 1, {
         return clean;
     },
 });
+export function viewAh() {
+    return auctionStore.view();
+}
 export function loadAh() {
     return auctionStore.load();
 }

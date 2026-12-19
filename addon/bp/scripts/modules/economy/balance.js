@@ -42,8 +42,9 @@ export function getScoreSafe(obj, identityOrPlayer) {
 }
 
 export function getBalanceCents(dollarsObj, centsObj, player) {
-    const d = getScoreSafe(dollarsObj, player);
-    const c = getScoreSafe(centsObj, player);
+    const identity = player?.scoreboardIdentity ?? player;
+    const d = getScoreSafe(dollarsObj, identity);
+    const c = getScoreSafe(centsObj, identity);
 
     return d * 100 + c;
 }
@@ -116,17 +117,13 @@ export function addZero(obj, player) {
     const id = player?.scoreboardIdentity;
     if (!id) return false;
 
-    let cur = 0;
     try {
-        const v = obj.getScore(id);
-        if (typeof v === "number") cur = v;
-    } catch {
-        cur = 0;
-    }
+        if (typeof obj.getScore(id) === "number") return true;
+    } catch {}
 
-    // Setting even a zero score creates the participant's entry.
+    // Only missing entries need a scoreboard write.
     try {
-        obj.setScore(id, cur);
+        obj.setScore(id, 0);
 
         return true;
     } catch {

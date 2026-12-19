@@ -7,10 +7,40 @@ import { enqueueCard, observeBalance, newHudSession, updateHud } from "./session
 const sessions = new Map();
 let interval;
 
-function readBalance(player) {
+// A transaction wakes only its own session. Otherwise sleep until the next
+// animation frame, external-score poll or title heartbeat, whichever comes first.
+const deadlines = new Map();
+let nextWake = Infinity;
+
+function unschedule(session) {
+    const group = deadlines.get(session.due);
+    if (!group) return;
+    group.delete(session);
+    if (!group.size) deadlines.delete(session.due);
+}
+
+function schedule(session, due) {
+    if (session.due === due) return;
+    if (session.due !== undefined) unschedule(session);
+    session.due = due;
+    let group = deadlines.get(due);
+    if (!group) {
+        group = new Set();
+        deadlines.set(due, group);
+    }
+    group.add(session);
+    nextWake = Math.min(nextWake, due);
+}
+
+function objectives() {
+    return {
+        dollars: world.scoreboard.getObjective(CONFIG.MONEY_DOLLAR_OBJECTIVE),
+        cents: world.scoreboard.getObjective(CONFIG.MONEY_CENT_OBJECTIVE),
+    };
+}
+
+function readBalance(player, { dollars, cents } = objectives()) {
     const identity = player.scoreboardIdentity;
-    const dollars = world.scoreboard.getObjective(CONFIG.MONEY_DOLLAR_OBJECTIVE);
-    const cents = world.scoreboard.getObjective(CONFIG.MONEY_CENT_OBJECTIVE);
     if (!identity || !dollars || !cents) return undefined;
 
     return (dollars.getScore(identity) ?? 0) * 100 + (cents.getScore(identity) ?? 0);
@@ -18,55 +48,76 @@ function readBalance(player) {
 
 function pulse() {
     const tick = system.currentTick;
+    if (tick < nextWake) return;
+    nextWake = Infinity;
+    let scores;
 
-    for (const session of sessions.values()) {
-        try {
-            if (tick >= session.nextPoll || session.state.observed === undefined) {
-                session.nextPoll = tick + serverOptions().poll;
-                observeBalance(session.state, readBalance(session.player), tick);
+    // Include overdue groups after a skipped tick. Rescheduled work is always in the future.
+    for (const [due, group] of deadlines) {
+        if (due > tick) {
+            nextWake = Math.min(nextWake, due);
+            continue;
+        }
+        deadlines.delete(due);
+        for (const session of group) {
+            session.due = undefined;
+            const { state, player, compact } = session;
+            try {
+                if (tick >= session.nextPoll || state.observed === undefined) {
+                    session.nextPoll = tick + serverOptions().poll;
+                    scores ??= objectives();
+                    observeBalance(state, readBalance(player, scores), tick);
+                }
+                if (tick >= state.nextFrame || tick >= state.refreshAt || compact !== state.compact) {
+                    updateHud(
+                        state,
+                        tick,
+                        (title) => {
+                            player.onScreenDisplay.setTitle(title, { fadeInDuration: 0, stayDuration: 1200, fadeOutDuration: 0 });
+                        },
+                        compact,
+                    );
+                    session.warned = false;
+                }
+            } catch (error) {
+                if (!session.warned) console.warn(`[Money HUD] ${error}`);
+                session.warned = true;
             }
-            if (tick < session.state.nextFrame && tick < session.state.refreshAt && session.compact === session.state.compact) continue;
-            updateHud(
-                session.state,
-                tick,
-                (title) => {
-                    session.player.onScreenDisplay.setTitle(title, { fadeInDuration: 0, stayDuration: 1200, fadeOutDuration: 0 });
-                },
-                session.compact,
-            );
-            session.warned = false;
-        } catch (error) {
-            if (!session.warned) console.warn(`[Money HUD] ${error}`);
-            session.warned = true;
+            const next = Math.min(session.nextPoll, state.nextFrame, state.refreshAt);
+            schedule(session, state.observed !== undefined && compact === state.compact && next > tick ? next : tick + 1);
         }
     }
 }
 
 function forget(id) {
+    const session = sessions.get(id);
+    if (!session) return;
+    unschedule(session);
     sessions.delete(id);
     if (!sessions.size && interval !== undefined) {
         system.clearRun(interval);
         interval = undefined;
+        nextWake = Infinity;
     }
 }
 
-export function syncMoneyHud(player) {
-    const active = sessions.has(player.id);
+export function syncMoneyHud(player, options = getDisplayOptions(player)) {
+    const id = player.id;
+    let session = sessions.get(id);
     const wallet = hasMoneyHud(player);
-    const options = getDisplayOptions(player);
     if (wallet || options.notifications) {
-        if (!active) {
-            sessions.set(player.id, { player, state: newHudSession(), nextPoll: system.currentTick + serverOptions().poll });
+        if (!session) {
+            session = { player, state: newHudSession(), nextPoll: system.currentTick + serverOptions().poll };
+            sessions.set(id, session);
             try {
-                observeBalance(sessions.get(player.id).state, readBalance(player), system.currentTick);
+                observeBalance(session.state, readBalance(player), system.currentTick);
             } catch {
                 // The next poll retries initialization.
             }
             if (interval === undefined) interval = system.runInterval(pulse, 1);
         }
 
-        const session = sessions.get(player.id);
-        if (session.state.wallet !== wallet || JSON.stringify(session.state.options) !== JSON.stringify(options)) {
+        if (session.state.wallet !== wallet || session.state.options !== options) {
             const old = session.state.options;
             if (
                 old &&
@@ -92,9 +143,11 @@ export function syncMoneyHud(player) {
             session.state.nextFrame = 0;
         }
 
+        if (!session.state.nextFrame || session.compact !== session.state.compact) schedule(session, 0);
+
         return true;
     }
-    if (active) {
+    if (session) {
         player.onScreenDisplay.setTitle("~LM3:R", { fadeInDuration: 0, stayDuration: 2, fadeOutDuration: 0 });
         forget(player.id);
     }
@@ -111,16 +164,21 @@ export function recordHudChange(player, before, after, description, key, itemQua
     if (before !== undefined) observeBalance(state, before, system.currentTick);
     if (after === undefined) {
         state.observed = undefined;
+        schedule(session, 0);
 
         return;
     }
     observeBalance(state, after, system.currentTick, before === undefined ? null : (description ?? null), key, itemQuantity);
+    if (!state.nextFrame) schedule(session, 0);
 }
 
 // Pending auction receipts and two-party payments already settled their wallet balances.
 export function notifyHudReceipt(player, delta, description) {
     const session = sessions.get(player.id);
-    if (session && Number.isSafeInteger(delta) && delta !== 0) enqueueCard(session.state, delta, description, system.currentTick);
+    if (session && Number.isSafeInteger(delta) && delta !== 0) {
+        enqueueCard(session.state, delta, description, system.currentTick);
+        if (!session.state.nextFrame) schedule(session, 0);
+    }
 }
 
 export function settleAuctionSeller(identityId, before, after) {

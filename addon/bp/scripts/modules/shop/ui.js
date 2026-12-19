@@ -5,7 +5,7 @@ import { formatCents } from "../economy/formatting.js";
 import { formatItemLinePlayer, findItemInShop, shopItemTitle, getShopItemIcon, getCategoryIcon } from "./catalog.js";
 import { normalizeTemplate } from "../items/templates.js";
 import { niceIdName, romanLevel, shortItemName } from "../items/identifiers.js";
-import { loadShop } from "./storage.js";
+import { viewShop } from "./storage.js";
 import { ActionFormData } from "@minecraft/server-ui";
 import { isAdmin } from "../commandSource.js";
 import { flowBuy, flowSell } from "./trading.js";
@@ -122,7 +122,7 @@ export async function openShopEntry(player, itemQuery) {
     const query = String(itemQuery ?? "").trim();
     if (!query) return openShopRoot(player);
 
-    const shop = loadShop();
+    const shop = viewShop();
     const matches = findItemInShop(shop, query);
 
     if (matches.length === 0) {
@@ -167,7 +167,7 @@ export async function openShopEntry(player, itemQuery) {
 }
 
 async function openShopRoot(player) {
-    const shop = loadShop();
+    const shop = viewShop();
     const admin = isAdmin(player);
 
     if (shop.categories.length === 0) {
@@ -209,7 +209,7 @@ async function openShopRoot(player) {
 }
 
 async function openCategoryMenu(player, catIndex, page = 0) {
-    const shop = loadShop();
+    const shop = viewShop();
     const cat = shop.categories[catIndex];
     if (!cat) return openShopRoot(player);
 
@@ -249,7 +249,7 @@ async function openCategoryMenu(player, catIndex, page = 0) {
 }
 
 async function openItemMenu(player, catIndex, itemIndex, back) {
-    const shop = loadShop();
+    const shop = viewShop();
     const cat = shop.categories[catIndex];
     const it = cat?.items?.[itemIndex];
 

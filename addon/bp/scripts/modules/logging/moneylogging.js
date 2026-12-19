@@ -3,7 +3,7 @@
 import { Player, StructureSaveMode, system, world } from "@minecraft/server";
 import { CONFIG } from "../../config.js";
 import { ensureMoneyObjectives, getBalanceCents } from "../economy/balance.js";
-import { getAllSavedPlayerNameEntries } from "../players/nameDatabase.js";
+import { savedPlayerIdentityIds } from "../players/nameDatabase.js";
 
 const WORLD_ID_DP_KEY = "lilymoney:world_id";
 
@@ -328,23 +328,19 @@ function parseShardIndex(id) {
     return Number.isSafeInteger(value) ? value : undefined;
 }
 
-function savedShardInfos() {
-    try {
-        return world.structureManager
-            .getWorldStructureIds()
-            .map((id) => ({ id, index: parseShardIndex(id) }))
-            .filter((row) => row.index !== undefined)
-            .sort((a, b) => a.index - b.index);
-    } catch {
-        return [];
-    }
-}
-
 function nextAvailableShardIndex() {
-    const shards = savedShardInfos();
-    if (!shards.length) return 0;
+    try {
+        let next = 0;
 
-    return shards[shards.length - 1].index + 1;
+        for (const id of world.structureManager.getWorldStructureIds()) {
+            const index = parseShardIndex(id);
+            if (index !== undefined && index >= next) next = index + 1;
+        }
+
+        return next;
+    } catch {
+        return 0;
+    }
 }
 
 function nextRecordIdForNewShard() {
@@ -640,7 +636,8 @@ function recoverLoadedStorageState() {
     if (activeEntityCache?.isValid) return activeEntityCache;
 
     const all = findLoadedStorageEntities();
-    const worldStructures = new Set(world.structureManager.getWorldStructureIds());
+    const structureIds = world.structureManager.getWorldStructureIds();
+    const worldStructures = all.length > 1 ? new Set(structureIds) : undefined;
 
     const active = [];
 
@@ -649,14 +646,14 @@ function recoverLoadedStorageState() {
             const index = entity.getDynamicProperty(E_SHARD_INDEX);
             const sealed = entity.getDynamicProperty(E_SEALED) === true;
             const id = typeof index === "number" ? shardId(index) : "";
+            const archived = id && (worldStructures ? worldStructures.has(id) : structureIds.includes(id));
 
             const lastId = entity.getDynamicProperty(E_LAST_RECORD_ID);
             const lastSealedId = world.getDynamicProperty(W_LAST_SEALED_RECORD_ID);
 
             if (
                 !sealed &&
-                id &&
-                worldStructures.has(id) &&
+                archived &&
                 typeof lastId === "number" &&
                 Number.isSafeInteger(lastId) &&
                 typeof lastSealedId === "number" &&
@@ -687,7 +684,7 @@ function recoverLoadedStorageState() {
             }
 
             // A crash can leave the live entity behind after the structure was saved.
-            if (sealed && id && worldStructures.has(id)) {
+            if (sealed && archived) {
                 const lastId = entity.getDynamicProperty(E_LAST_RECORD_ID);
                 if (typeof lastId === "number" && Number.isSafeInteger(lastId)) {
                     const oldLast = world.getDynamicProperty(W_LAST_SEALED_RECORD_ID);
@@ -703,7 +700,7 @@ function recoverLoadedStorageState() {
             }
 
             // If sealing was interrupted before a structure was created, reopen the original entity for writes.
-            if (sealed && (!id || !worldStructures.has(id))) {
+            if (sealed && !archived) {
                 entity.setDynamicProperty(E_SEALED, false);
                 entity.setDynamicProperty(E_CHECKSUM, undefined);
                 entity.setDynamicProperty(E_SEALED_AT, undefined);
@@ -862,7 +859,8 @@ function appendLine(entity, line) {
         throw new Error(`One money-log record is ${line.length} chars; max is ${PAGE_CHARS}.`);
     }
 
-    let pageCount = entity.getDynamicProperty(E_PAGE_COUNT);
+    const previousCount = entity.getDynamicProperty(E_PAGE_COUNT);
+    let pageCount = previousCount;
     if (typeof pageCount !== "number" || pageCount < 0) pageCount = 0;
 
     let pageIndex = Math.max(0, Math.floor(pageCount) - 1);
@@ -882,7 +880,7 @@ function appendLine(entity, line) {
     }
 
     entity.setDynamicProperty(pageKey(pageIndex), page + line);
-    entity.setDynamicProperty(E_PAGE_COUNT, pageCount);
+    if (previousCount !== pageCount) entity.setDynamicProperty(E_PAGE_COUNT, pageCount);
 }
 
 function readPages(entity) {
@@ -1787,7 +1785,7 @@ function nextJobBatchId(entity, timestamp = Date.now()) {
     return `${shardIndex.toString(36)}:${timePart}:${randomPart}`;
 }
 
-function persistedJobBatchIds(entity) {
+function persistedJobBatchIds(entity, plan) {
     const ids = new Set();
     const previousPages = historyPageCache?.entity === entity ? historyPageCache.pages : [];
     const nextPages = [];
@@ -1831,8 +1829,9 @@ function persistedJobBatchIds(entity) {
 
         nextPages.push(cached);
 
-        for (const batchId of cached.ids) {
-            ids.add(batchId);
+        // Only the IDs in this flush can be appended. Still validate every changed page.
+        if (cached.ids.size) {
+            for (const { batchId } of plan) if (cached.ids.has(batchId)) ids.add(batchId);
         }
     }
 
@@ -1841,20 +1840,28 @@ function persistedJobBatchIds(entity) {
     return ids;
 }
 
-function oldestPendingJobBatchStart(state) {
+// Keep derived lookups outside the serialized state. loadJobBatchState checks
+// the entity and exact saved bytes before a previous state can be reused.
+const batchIndexes = new WeakMap();
+
+function indexJobBatch(state) {
+    const cached = batchIndexes.get(state);
+    if (cached) return cached;
+
+    const players = new Map();
     let oldest;
 
-    for (const player of state?.players ?? []) {
+    for (const player of state.players) {
+        if (player && !players.has(player.identityId)) players.set(player.identityId, player);
+
         const startedAt = safeInteger(player?.windowStartedAt, null);
-
-        if (startedAt === null) continue;
-
-        if (oldest === undefined || startedAt < oldest) {
-            oldest = startedAt;
-        }
+        if (startedAt !== null && (oldest === undefined || startedAt < oldest)) oldest = startedAt;
     }
 
-    return oldest;
+    const index = { players, oldest };
+    batchIndexes.set(state, index);
+
+    return index;
 }
 
 function buildJobBatchFlushPlan(state) {
@@ -2023,7 +2030,7 @@ function flushPendingJobBatches(entity, anchorPlayer = null, _reason = "manual",
 
     const plan = buildJobBatchFlushPlan(state);
 
-    const existingIds = persistedJobBatchIds(entity);
+    const existingIds = persistedJobBatchIds(entity, plan);
 
     // Keep the pending state until all records are written. After a crash, batch IDs identify rows already added to history.
     for (const row of plan) {
@@ -2041,6 +2048,7 @@ function flushPendingJobBatches(entity, anchorPlayer = null, _reason = "manual",
     }
 
     entity.setDynamicProperty(E_JOB_BATCH_STATE, undefined);
+    pendingJobBatchCache = undefined;
 
     if (options.rotateAfter !== false) {
         const bytes = entity.getDynamicPropertyTotalByteCount();
@@ -2074,7 +2082,8 @@ function addJobRewardToState(entity, state, payload, timestamp) {
         throw new Error("JOB_REWARD cannot be batched because its normalized payload is invalid.");
     }
 
-    let player = state.players.find((row) => row?.identityId === identityId);
+    const index = indexJobBatch(state);
+    let player = index.players.get(identityId);
 
     if (!player) {
         const baseBalance = balanceAfter - amountCents;
@@ -2100,6 +2109,8 @@ function addJobRewardToState(entity, state, payload, timestamp) {
         };
 
         state.players.push(player);
+        index.players.set(identityId, player);
+        if (index.oldest === undefined || timestamp < index.oldest) index.oldest = timestamp;
     } else {
         // A score change outside the job system breaks the expected balance chain. Keep the gap visible in history.
         const previousBalance = safeInteger(player.finalBalance, null);
@@ -2180,7 +2191,7 @@ function queuePersistentJobReward(payload, options = {}) {
         pendingJobBatchCache = undefined;
 
         // The oldest pending player's reward sets the deadline for the whole batch.
-        const oldest = oldestPendingJobBatchStart(state);
+        const oldest = indexJobBatch(state).oldest;
 
         if (oldest !== undefined && timestamp - oldest >= JOB_BATCH_WINDOW_MS) {
             flushPendingJobBatches(entity, anchor, "30_second_window", {
@@ -2486,11 +2497,9 @@ function getAllKnownBalanceRows() {
 
     const dollarScores = getScoreMap(dollarsObj);
     const centScores = getScoreMap(centsObj);
-    const knownPlayers = getAllSavedPlayerNameEntries();
     const rows = [];
 
-    for (const entry of knownPlayers) {
-        const identityId = String(entry?.identityId ?? "");
+    for (const identityId of savedPlayerIdentityIds()) {
         if (!identityId) continue;
 
         const hasDollars = dollarScores.has(identityId);
@@ -2683,6 +2692,8 @@ try {
 try {
     world.afterEvents.entityRemove.subscribe((event) => {
         try {
+            if (deadStorageQuarantineLoaded && !quarantinedDeadStorageEntityIds.size) return;
+
             const removedId = cleanText(event?.removedEntityId);
 
             if (!removedId) return;
@@ -2867,20 +2878,21 @@ try {
         const pending = pendingLeaves.get(runtimeId);
         if (pending) pendingLeaves.delete(runtimeId);
 
+        const remaining = world.getAllPlayers();
         if (pending) {
             appendPersistentRecord(MONEY_LOG_EVENT.PLAYER_LEAVE, [pending.identityId, pending.name, pending.balance], {
                 timestamp: pending.timestamp,
-                anchorPlayer: world.getAllPlayers()[0],
+                anchorPlayer: remaining[0],
             });
         } else {
             // When the player object is gone, record the session boundary without guessing its balance.
             appendPersistentRecord(MONEY_LOG_EVENT.PLAYER_LEAVE, ["", cleanText(event.playerName), null], {
-                anchorPlayer: world.getAllPlayers()[0],
+                anchorPlayer: remaining[0],
             });
         }
 
         // When the last player leaves, try to seal the partial shard before its area unloads.
-        if (world.getAllPlayers().length === 0) {
+        if (remaining.length === 0) {
             const entity = recoverLoadedStorageState();
             if (entity?.isValid) {
                 try {
@@ -3015,8 +3027,9 @@ try {
             }
 
             const state = loadJobBatchState(entity);
+            if (!state.players.length) return;
 
-            const oldest = oldestPendingJobBatchStart(state);
+            const oldest = indexJobBatch(state).oldest;
 
             if (oldest === undefined) {
                 return;

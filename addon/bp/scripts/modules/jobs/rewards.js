@@ -31,22 +31,14 @@ function _markPlaced(dimId, loc) {
     _placedBlocks.set(key, now + PLACED_TTL_TICKS);
 }
 
-function _wasPlaced(dimId, loc) {
+function consumePlaced(dimId, loc) {
     const key = _posKey(dimId, loc);
-    const exp = _placedBlocks.get(key);
-    if (exp === undefined) return false;
+    const expiry = _placedBlocks.get(key);
+    if (expiry === undefined) return false;
 
-    const now = system.currentTick;
-    if (now >= exp) {
-        _placedBlocks.delete(key);
+    _placedBlocks.delete(key);
 
-        return false;
-    }
-
-    return true;
-}
-function _consumePlaced(dimId, loc) {
-    _placedBlocks.delete(_posKey(dimId, loc));
+    return system.currentTick < expiry;
 }
 
 configuredInterval("cleanup", () => {
@@ -92,7 +84,8 @@ const _jobIdCacheByPlayerId = new Map();
 
 export function getCurrentJobId(player) {
     const key = player?.id;
-    if (key && _jobIdCacheByPlayerId.has(key)) return _jobIdCacheByPlayerId.get(key);
+    const cached = _jobIdCacheByPlayerId.get(key);
+    if (cached !== undefined) return cached;
 
     const tags = player.getTags();
     const jobTags = tags.filter((t) => t.startsWith(JOB_TAG_PREFIX));
@@ -244,12 +237,20 @@ configuredInterval("stats", () => {
     _statsDirty = false;
 });
 
+const verbs = { break: "Mined", place: "Placed", kill: "Killed", pickup: "Picked up" };
+const lastReward = new Map();
+
 function payout(player, centsEarned, kind, id) {
     const { dollarsObj, centsObj } = ensureMoneyObjectives();
     const bal = getBalanceCents(dollarsObj, centsObj, player);
     const next = bal + centsEarned;
-    const verb = { break: "Mined", place: "Placed", kill: "Killed", pickup: "Picked up" }[kind];
-    setBalanceFromTotalCents(dollarsObj, centsObj, player, next, `${verb} ${niceIdName(id)}`.toLowerCase(), `job:${kind}:${id}`);
+    // Keep only the last label for each event kind, independent of player count.
+    let reward = lastReward.get(kind);
+    if (reward?.id !== id) {
+        reward = { id, label: `${verbs[kind]} ${niceIdName(id)}`.toLowerCase(), key: `job:${kind}:${id}` };
+        lastReward.set(kind, reward);
+    }
+    setBalanceFromTotalCents(dollarsObj, centsObj, player, next, reward.label, reward.key);
 
     playMoneySound(player, "job");
 
@@ -301,28 +302,9 @@ if (world.afterEvents?.playerBreakBlock?.subscribe) {
 
             const perm = ev?.brokenBlockPermutation ?? ev?.blockPermutation ?? null;
 
-            const rule = MATURE_RULES[blockId];
-            const needsMature = !!rule;
-            const mature = isMatureEnough(blockId, perm);
-
-            if (protectsBreak(blockId)) {
-                const dimId = ev.block.dimension.id;
-                const loc = ev.block.location;
-
-                if (_wasPlaced(dimId, loc)) {
-                    _consumePlaced(dimId, loc);
-
-                    // Placed non-crop blocks covered by this rule cannot earn a break reward.
-                    if (!needsMature) return;
-
-                    if (!mature) return;
-                } else {
-                    // The maturity rule also applies to naturally grown crops.
-                    if (needsMature && !mature) return;
-                }
-            } else {
-                if (needsMature && !mature) return;
-            }
+            // Consume protected placements even for immature crops or a player without a job.
+            if (protectsBreak(blockId) && consumePlaced(ev.block.dimension.id, ev.block.location) && !MATURE_RULES[blockId]) return;
+            if (!isMatureEnough(blockId, perm)) return;
 
             handleReward(ev.player, "break", blockId, 1);
         } catch {}

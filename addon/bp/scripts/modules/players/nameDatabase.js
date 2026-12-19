@@ -187,15 +187,22 @@ export function getSavedPlayerNameFromParticipant(participant) {
     }
 }
 
-export function getAllSavedPlayerNameEntries() {
+// Checkpoints need only IDs. Preserve insertion order, including pending
+// additions, without copying the complete name map for each checkpoint.
+export function* savedPlayerIdentityIds() {
     let names;
     try {
-        names = new Map(load().names);
+        names = load().names;
     } catch (error) {
         warn(`Could not read player names. ${error}`);
-        names = new Map();
     }
-    for (const [id, name] of pending) names.set(id, name);
+    if (names) yield* names.keys();
+    for (const id of pending.keys()) if (!names?.has(id)) yield id;
+}
 
-    return Array.from(names, ([identityId, name]) => ({ identityId, name }));
+export function getAllSavedPlayerNameEntries() {
+    return Array.from(savedPlayerIdentityIds(), (identityId) => ({
+        identityId,
+        name: pending.get(identityId) ?? database.names.get(identityId),
+    }));
 }

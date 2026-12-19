@@ -78,9 +78,11 @@ function _tag(name, fallback) {
 export const DURATIONS = [1, 2, 3, 4, 5, 7, 10];
 export const HUD_POSITIONS = ["Top right", "Top left", "Bottom right", "Bottom left"];
 
+const positionTags = HUD_POSITIONS.map((position) => "lilymoney:hud_" + position.toLowerCase().replace(" ", "_"));
+
 export function getHudPosition(player) {
-    for (const position of HUD_POSITIONS) {
-        if (player.hasTag("lilymoney:hud_" + position.toLowerCase().replace(" ", "_"))) return position;
+    for (let i = 0; i < positionTags.length; i++) {
+        if (player.hasTag(positionTags[i])) return HUD_POSITIONS[i];
     }
 
     return getMoneyPersonalDefaults().position;
@@ -225,15 +227,32 @@ const options = {
     auctionSound: true,
     combineSound: false,
 };
-function overrides(player) {
-    return JSON.parse(player.getDynamicProperty?.(preferenceKey) ?? "{}");
-}
+// Recheck the property on every read so external edits and reconnects are visible.
+// Weak keys keep disconnected players out of the cache. Defaults are replaced on save.
+const displayCache = new WeakMap();
+let defaultDisplay;
+let displayDefaults;
+
 export function getDisplayOptions(player) {
     const defaults = getMoneyPersonalDefaults();
-    const { notifications, duration } = defaults;
+    if (displayDefaults !== defaults) {
+        const { notifications, duration } = defaults;
+        defaultDisplay = Object.freeze({ ...options, ...confirmations(defaults, confirmationDefaults), notifications, duration });
+        displayDefaults = defaults;
+    }
 
-    return { ...options, ...confirmations(defaults, confirmationDefaults), notifications, duration, ...overrides(player) };
+    const raw = player.getDynamicProperty?.(preferenceKey);
+    if (raw == null) return defaultDisplay;
+
+    const cached = displayCache.get(player);
+    if (cached?.defaults === defaults && cached.raw === raw) return cached.value;
+
+    const value = Object.freeze({ ...defaultDisplay, ...JSON.parse(raw) });
+    displayCache.set(player, { defaults, raw, value });
+
+    return value;
 }
 export function saveDisplayOptions(player, changes) {
-    player.setDynamicProperty(preferenceKey, JSON.stringify({ ...overrides(player), ...changes }));
+    const overrides = JSON.parse(player.getDynamicProperty?.(preferenceKey) ?? "{}");
+    player.setDynamicProperty(preferenceKey, JSON.stringify({ ...overrides, ...changes }));
 }

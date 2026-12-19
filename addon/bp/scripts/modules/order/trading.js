@@ -286,15 +286,22 @@ export function tickOrders(ticks) {
 
     const needed = new Set(due.map((r) => r.ownerId));
     const identities = new Map();
-    const onlinePlayers = () =>
-        new Map(
-            world
-                .getAllPlayers()
-                .filter(ready)
-                .map((p) => [String(p.scoreboardIdentity.id), p]),
-        );
+    function onlinePlayers() {
+        const players = new Map();
 
-    for (const [id, player] of onlinePlayers()) if (needed.has(id)) identities.set(id, player.scoreboardIdentity);
+        for (const player of world.getAllPlayers()) {
+            if (!ready(player)) continue;
+
+            const id = String(player.scoreboardIdentity.id);
+            if (needed.has(id)) players.set(id, player);
+        }
+
+        return players;
+    }
+
+    const initial = onlinePlayers();
+
+    for (const [id, player] of initial) identities.set(id, player.scoreboardIdentity);
     for (const objective of [a.dollars, a.cents]) {
         if (identities.size === needed.size) break;
         for (const identity of objective.getParticipants()) {
@@ -304,9 +311,9 @@ export function tickOrders(ticks) {
     }
     let index = 0;
     expiryInProgress = true;
-    function batch() {
+    function batch(online) {
         try {
-            const online = onlinePlayers();
+            online ??= onlinePlayers();
             const end = Math.min(index + EXPIRY_BATCH, due.length);
 
             for (; index < end && !locked(); index++) {
@@ -338,5 +345,5 @@ export function tickOrders(ticks) {
         }
         expiryInProgress = false;
     }
-    batch();
+    batch(initial);
 }

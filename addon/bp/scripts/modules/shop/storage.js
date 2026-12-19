@@ -43,7 +43,7 @@ export function loadAutoSellOffers() {
     if (!autoSellOffers) {
         const offers = new Map();
 
-        for (const category of loadShop().categories) {
+        for (const category of viewShop().categories) {
             for (const item of category.items) {
                 if (!item.template && item.allowSell && Number.isSafeInteger(item.sell) && item.sell > 0) {
                     // Ambiguous duplicate prices are not safe to pick automatically.
@@ -58,6 +58,9 @@ export function loadAutoSellOffers() {
     return autoSellOffers;
 }
 
+export function viewShop() {
+    return shopStore.view();
+}
 export function loadShop() {
     return shopStore.load();
 }

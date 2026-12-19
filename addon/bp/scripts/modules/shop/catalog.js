@@ -141,7 +141,12 @@ export function sanitizeShop(shop) {
     return out;
 }
 
+const searchCache = new WeakMap();
+
 function shopSearchText(itemId, categoryName = "", it = null) {
+    const cached = searchCache.get(it);
+    if (cached && cached.categoryName === categoryName) return cached.text;
+
     const full = String(itemId ?? "").toLowerCase();
     const short = full.replace(/^minecraft:/, "");
     const spaced = short.replace(/[_:\-]+/g, " ");
@@ -157,7 +162,10 @@ function shopSearchText(itemId, categoryName = "", it = null) {
               .toLowerCase()
         : "";
 
-    return `${full} ${short} ${spaced} ${cat} ${customName} ${lore} ${ench}`;
+    const text = `${full} ${short} ${spaced} ${cat} ${customName} ${lore} ${ench}`;
+    if (it && Object.isFrozen(it)) searchCache.set(it, { categoryName, text });
+
+    return text;
 }
 
 export function findItemInShop(shop, rawQuery) {
@@ -165,6 +173,8 @@ export function findItemInShop(shop, rawQuery) {
     if (!tokens.length) return [];
 
     const matches = [];
+    const joined = tokens.join("_");
+    const phrase = tokens.join(" ");
 
     for (let ci = 0; ci < shop.categories.length; ci++) {
         const cat = shop.categories[ci];
@@ -184,12 +194,12 @@ export function findItemInShop(shop, rawQuery) {
 
             let score = 0;
 
-            if (short === tokens.join("_")) score += 100;
-            if (spaced === tokens.join(" ")) score += 90;
-            if (cleanTitle === tokens.join(" ")) score += 85;
-            if (short.includes(tokens.join("_"))) score += 50;
-            if (spaced.includes(tokens.join(" "))) score += 40;
-            if (cleanTitle.includes(tokens.join(" "))) score += 35;
+            if (short === joined) score += 100;
+            if (spaced === phrase) score += 90;
+            if (cleanTitle === phrase) score += 85;
+            if (short.includes(joined)) score += 50;
+            if (spaced.includes(phrase)) score += 40;
+            if (cleanTitle.includes(phrase)) score += 35;
 
             score -= short.length;
 

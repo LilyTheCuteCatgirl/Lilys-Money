@@ -5,7 +5,7 @@ import { world, system, Player } from "@minecraft/server";
 import { getPlayerIdentityId, auctionTitle } from "./listings.js";
 import { formatCents } from "../economy/formatting.js";
 import { getAhNowTicks } from "./clock.js";
-import { loadAh, saveAh } from "./storage.js";
+import { loadAh, saveAh, viewAh } from "./storage.js";
 import { playMoneySound } from "../players/preferences.js";
 
 const AH_MAX_PENDING_SOLD_MESSAGES_PER_PLAYER = Math.max(1, Math.floor(Number(CONFIG.AH_MAX_PENDING_SOLD_MESSAGES_PER_PLAYER ?? 20)));
@@ -77,9 +77,10 @@ export function queueAhSoldMessage(ah, auction, buyerName) {
 export function deliverAhSoldMessagesForIdentity(identityId, seller = getOnlinePlayerByIdentityId(identityId)) {
     if (!(seller instanceof Player)) return false;
 
-    const ah = loadAh();
     const id = String(identityId ?? "");
+    if (!viewAh().soldMessages.some((m) => String(m.sellerIdentityId) === id)) return false;
 
+    const ah = loadAh();
     const all = Array.isArray(ah.soldMessages) ? ah.soldMessages : [];
     const mine = all.filter((m) => String(m.sellerIdentityId) === id);
 

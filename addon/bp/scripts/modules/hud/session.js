@@ -12,7 +12,9 @@ export function newHudSession() {
 }
 
 function expire(state, now) {
-    state.rows = state.rows.filter((row) => now < row.holdUntil + EXIT_PHASES.length + 1);
+    for (let i = state.rows.length - 1; i >= 0; i--) {
+        if (now >= state.rows[i].holdUntil + EXIT_PHASES.length + 1) state.rows.splice(i, 1);
+    }
     while (state.waiting.length && state.rows.length < ROWS) {
         state.rows.push({ ...state.waiting.shift(), start: now, holdUntil: now + ENTER + hold(state) });
     }
@@ -161,11 +163,12 @@ export function updateHud(state, now, send, compact = false) {
     // Both styles occupy six UTF-8 bytes, keeping receipt offsets fixed for every color.
     const style = state.options?.boldBalance === false ? "§r" + color : color + "§l";
     const header = state.wallet === false ? "_".repeat(22) : style + " ".repeat(16 - bytes) + balance;
-    const lines = [`~LM3:${state.route}` + header, ...state.rows.map((row) => notificationLine(row, now, state.options))];
-    const title =
-        state.wallet === false && !state.rows.length
-            ? "~LM3:R"
-            : lines.map((line, i) => (i > 0 && i < lines.length - 1 ? padRow(line) : line)).join("\n");
+    let title = state.wallet === false && !state.rows.length ? "~LM3:R" : `~LM3:${state.route}` + header;
+
+    for (let i = 0; i < state.rows.length; i++) {
+        const line = notificationLine(state.rows[i], now, state.options);
+        title += "\n" + (i < state.rows.length - 1 ? padRow(line) : line);
+    }
     if (title !== state.lastTitle || now >= state.refreshAt) {
         send(title);
         state.lastTitle = title;
@@ -174,6 +177,11 @@ export function updateHud(state, now, send, compact = false) {
     state.compact = compact;
     state.nextFrame = Infinity;
     for (const row of state.rows) {
+        if (state.options?.animate === false) {
+            state.nextFrame = Math.min(state.nextFrame, row.holdUntil + EXIT_PHASES.length + 1);
+            continue;
+        }
+
         const moving = now < row.start + ENTER || now < row.returnUntil || now >= row.holdUntil;
         state.nextFrame = Math.min(state.nextFrame, moving ? now + 1 : row.holdUntil + 1);
     }

@@ -150,7 +150,15 @@ function commitSale(player, sale) {
 function pickupPlayer(entity) {
     if (entity instanceof Player) return entity;
     // The event declares Entity, not Player. Resolve a generic player wrapper if necessary.
-    if (entity?.typeId === "minecraft:player") return world.getAllPlayers().find((player) => player.id === entity.id);
+    if (entity?.typeId !== "minecraft:player") return;
+
+    const id = entity.id;
+    try {
+        const player = world.getEntity?.(id);
+        if (player instanceof Player && player.id === id && player.isValid !== false) return player;
+    } catch {}
+
+    return world.getAllPlayers().find((player) => player.id === id);
 }
 
 // The native pickup binding is documented as ItemStack[], but on some runtimes its

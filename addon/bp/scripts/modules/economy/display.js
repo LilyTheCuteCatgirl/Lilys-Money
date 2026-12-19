@@ -1,6 +1,7 @@
 import { syncMoneyHud } from "../hud/manager.js";
 import { syncMoneyActionbar } from "./actionbar.js";
 import { world, DisplaySlotId } from "@minecraft/server";
+import { getDisplayOptions } from "../players/preferences.js";
 import { CONFIG } from "../../config.js";
 import { serverOptions } from "../settings/server.js";
 
@@ -63,8 +64,9 @@ export function tickMoneyDisplay() {
     const players = world.getAllPlayers();
 
     for (const player of players) {
-        syncMoneyHud(player);
-        syncMoneyActionbar(player);
+        const options = getDisplayOptions(player);
+        syncMoneyHud(player, options);
+        syncMoneyActionbar(player, options);
     }
     syncMoneyScoreboards(players);
 }

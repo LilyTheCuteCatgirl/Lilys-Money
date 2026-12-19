@@ -4819,29 +4819,25 @@ function resolveVanillaTexturePath(itemId) {
     return findItemTexture(short, candidates) ?? findTerrainTexture(short, candidates) ?? DEFAULT_ITEM_ICON;
 }
 
-function populateRegisteredVanillaOverrides() {
-    let registered = [];
-    try {
-        registered = ItemTypes.getAll();
-    } catch {
-        return;
-    }
-
-    for (const type of registered) {
-        const id = normalizeLooseId(type?.id);
-        if (!id?.startsWith("minecraft:") || ITEM_TEXTURE_OVERRIDES[id]) continue;
-        ITEM_TEXTURE_OVERRIDES[id] = cleanTexturePath(resolveVanillaTexturePath(id), DEFAULT_ITEM_ICON);
-    }
-}
-
-populateRegisteredVanillaOverrides();
 Object.freeze(ITEM_TEXTURE_OVERRIDES);
+
+// Resolve only icons that a menu actually requests. Limit the cache to
+// registered vanilla IDs, leaving custom items on their existing fallback.
+const resolvedIcons = new Map();
 
 export function guessTexturePathFromItemId(itemId) {
     const id = normalizeItemId(itemId);
     if (!id) return DEFAULT_ITEM_ICON;
+    if (ITEM_TEXTURE_OVERRIDES[id]) return ITEM_TEXTURE_OVERRIDES[id];
+    if (!id.startsWith("minecraft:")) return resolveVanillaTexturePath(id) ?? DEFAULT_ITEM_ICON;
 
-    return ITEM_TEXTURE_OVERRIDES[id] ?? resolveVanillaTexturePath(id) ?? DEFAULT_ITEM_ICON;
+    let path = resolvedIcons.get(id);
+    if (path === undefined) {
+        path = cleanTexturePath(resolveVanillaTexturePath(id), DEFAULT_ITEM_ICON);
+        resolvedIcons.set(id, path);
+    }
+
+    return path;
 }
 
 export function getItemIconFromId(itemId) {
@@ -4849,18 +4845,13 @@ export function getItemIconFromId(itemId) {
 }
 
 export function getItemIconFromShopItem(it) {
-    const id = normalizeItemId(it?.template?.typeId ?? it?.id);
-    if (!id) return DEFAULT_ITEM_ICON;
-
-    return getItemIconFromId(id);
+    return getItemIconFromId(it?.template?.typeId ?? it?.id);
 }
 
 export function getItemIconFromAuction(auctionOrTemplate) {
     const t = auctionOrTemplate?.template ?? auctionOrTemplate;
-    const id = normalizeItemId(t?.typeId ?? t?.id);
-    if (!id) return DEFAULT_ITEM_ICON;
 
-    return getItemIconFromId(id);
+    return getItemIconFromId(t?.typeId ?? t?.id);
 }
 
 export function getStackIcon(stack) {

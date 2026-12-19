@@ -2,7 +2,7 @@ import { getDisplayOptions } from "../players/preferences.js";
 import { serverOptions } from "../settings/server.js";
 import { CONFIG } from "../../config.js";
 import { parseFloatToCents, formatCents } from "../economy/formatting.js";
-import { AH_MAX_PRICE_CENTS, loadAh } from "./storage.js";
+import { AH_MAX_PRICE_CENTS, viewAh } from "./storage.js";
 import { getAhNowTicks, TICKS_PER_DAY } from "./clock.js";
 import { getItemIconFromAuction, getStackIcon } from "../ui/itemIcons.js";
 import {
@@ -312,7 +312,7 @@ async function openBuyAuctionConfirm(player, auctionId, back) {
 }
 
 async function openMyAhItems(player, page = 0, browse) {
-    const ah = loadAh();
+    const ah = viewAh();
     const mine = getPlayerAuctions(ah, player).sort((a, b) => {
         if (a.status !== b.status) return a.status === "active" ? -1 : 1;
 

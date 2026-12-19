@@ -3,7 +3,7 @@ import { serverOptions } from "../settings/server.js";
 import { CONFIG } from "../../config.js";
 import { isPotionItem, normalizeTemplate } from "../items/templates.js";
 import { isShulkerBoxId, stripColors, niceIdName, searchTokens } from "../items/identifiers.js";
-import { loadAh, saveAh } from "./storage.js";
+import { loadAh, saveAh, viewAh } from "./storage.js";
 import { getAhNowTicks, AH_EXPIRED_COLLECT_TICKS, advanceAhClock } from "./clock.js";
 
 export const AH_MAX_EXPIRED_PER_PLAYER = Math.max(1, Math.floor(Number(CONFIG.AH_MAX_EXPIRED_PER_PLAYER ?? 20)));
@@ -45,46 +45,75 @@ export function retainedListing(a) {
     return isPotionItem(a.template?.typeId) || isShulkerBoxId(a.template?.typeId);
 }
 
-function enforceExpiredCapForSeller(ah, sellerIdentityId) {
-    const expired = ah.auctions
-        .filter((a) => !retainedListing(a) && a.status === "expired" && String(a.sellerIdentityId) === String(sellerIdentityId))
-        .sort((a, b) => a.expiresAt - b.expiresAt);
+function enforceExpiredCaps(ah, sellers) {
+    if (!sellers.size) return;
 
-    while (expired.length > AH_MAX_EXPIRED_PER_PLAYER) {
-        const remove = expired.shift();
-        const index = ah.auctions.findIndex((a) => a.id === remove.id);
-        if (index !== -1) ah.auctions.splice(index, 1);
+    const groups = new Map();
+
+    for (const a of ah.auctions) {
+        if (a.status !== "expired" || !sellers.has(a.sellerIdentityId) || retainedListing(a)) continue;
+
+        let group = groups.get(a.sellerIdentityId);
+        if (!group) {
+            group = [];
+            groups.set(a.sellerIdentityId, group);
+        }
+        group.push(a);
     }
+
+    const remove = new Set();
+
+    for (const group of groups.values()) {
+        const excess = group.length - AH_MAX_EXPIRED_PER_PLAYER;
+        if (excess <= 0) continue;
+        group.sort((a, b) => a.expiresAt - b.expiresAt);
+        for (let i = 0; i < excess; i++) remove.add(group[i]);
+    }
+    if (remove.size) ah.auctions = ah.auctions.filter((a) => !remove.has(a));
 }
+
+// The clock advances only on the expiry timer. Reopening the same revision
+// between ticks cannot expire more listings. A failed save must be retried.
+const checkedAt = new WeakMap();
 
 export function processAhExpirations() {
     if (!serverOptions().auctions) return;
 
-    const ah = loadAh();
+    const snapshot = viewAh();
     const now = getAhNowTicks();
-    let changed = false;
+    if (checkedAt.get(snapshot) === now) return snapshot;
+
+    const due = snapshot.auctions.some((a) =>
+        a.status === "active" ? now >= a.expiresAt : !(now < a.collectUntil) && !retainedListing(a),
+    );
+    if (!due) {
+        checkedAt.set(snapshot, now);
+
+        return snapshot;
+    }
+
+    const ah = loadAh();
     const touchedSellers = new Set();
 
     for (const a of ah.auctions) {
         if (a.status === "active" && now >= a.expiresAt) {
             a.status = "expired";
             a.collectUntil = now + (a.collectUntil > a.expiresAt ? a.collectUntil - a.expiresAt : AH_EXPIRED_COLLECT_TICKS);
-            touchedSellers.add(String(a.sellerIdentityId));
-            changed = true;
+            touchedSellers.add(a.sellerIdentityId);
         }
     }
 
-    const beforeCount = ah.auctions.length;
     ah.auctions = ah.auctions.filter((a) => a.status !== "expired" || now < a.collectUntil || retainedListing(a));
-    if (ah.auctions.length !== beforeCount) changed = true;
-
-    for (const id of touchedSellers) enforceExpiredCapForSeller(ah, id);
-
-    if (!changed) return ah;
+    enforceExpiredCaps(ah, touchedSellers);
     saveAh(ah);
 }
 
+const searchText = new WeakMap();
+
 function buildSearchText(auction) {
+    const cached = searchText.get(auction);
+    if (cached !== undefined) return cached;
+
     const t = normalizeTemplate(auction?.template);
     const id = String(t?.typeId ?? "").toLowerCase();
     const short = id.replace(/^minecraft:/, "");
@@ -97,29 +126,47 @@ function buildSearchText(auction) {
         .join(" ")
         .toLowerCase();
 
-    return `${id} ${short} ${spaced} ${name} ${seller} ${lore} ${enchants}`;
+    const text = `${id} ${short} ${spaced} ${name} ${seller} ${lore} ${enchants}`;
+    if (Object.isFrozen(auction)) searchText.set(auction, text);
+
+    return text;
 }
 
-export function searchAuctions(query, ah = loadAh(), sort = serverOptions().sort) {
+// Cache only the three browse orders of immutable revisions. Never retain
+// player query strings or an unbounded collection of search results.
+const browseOrders = new WeakMap();
+
+export function searchAuctions(query, ah = viewAh(), sort = serverOptions().sort) {
     const tokens = searchTokens(query);
-    const active = ah.auctions.filter((a) => a.status === "active");
+    const direction = sort === "Cheapest" ? 1 : sort === "Most Expensive" ? -1 : 0;
+    const sorted = browseOrders.get(ah)?.get(direction);
+    if (sorted && !tokens.length) return sorted.slice();
 
-    const matches = tokens.length
-        ? active.filter((a) => {
-              const text = buildSearchText(a);
+    const matches = (sorted ?? ah.auctions).filter((a) => {
+        if (a.status !== "active") return false;
+        if (!tokens.length) return true;
 
-              return tokens.every((token) => text.includes(token));
-          })
-        : active;
+        const text = buildSearchText(a);
 
-    return matches.sort(
-        (a, b) =>
-            (sort === "Cheapest" ? a.price - b.price : sort === "Most Expensive" ? b.price - a.price : 0) || b.createdAt - a.createdAt,
-    );
+        return tokens.every((token) => text.includes(token));
+    });
+    if (sorted) return matches;
+
+    matches.sort((a, b) => direction * (a.price - b.price) || b.createdAt - a.createdAt);
+    if (!tokens.length && Object.isFrozen(ah)) {
+        let orders = browseOrders.get(ah);
+        if (!orders) {
+            orders = new Map();
+            browseOrders.set(ah, orders);
+        }
+        orders.set(direction, matches.slice());
+    }
+
+    return matches;
 }
 
 export function findAuctionById(id) {
-    const ah = loadAh();
+    const ah = viewAh();
 
     return ah.auctions.find((a) => a.id === String(id)) ?? null;
 }
