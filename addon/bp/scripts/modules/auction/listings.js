@@ -72,22 +72,29 @@ function enforceExpiredCaps(ah, sellers) {
     if (remove.size) ah.auctions = ah.auctions.filter((a) => !remove.has(a));
 }
 
-// The clock advances only on the expiry timer. Reopening the same revision
-// between ticks cannot expire more listings. A failed save must be retried.
-const checkedAt = new WeakMap();
+// A saved edit replaces the immutable snapshot. Only skip scans while that exact
+// revision is current, and retry any due work until the store accepts the save.
+const nextExpiry = new WeakMap();
 
 export function processAhExpirations() {
     if (!serverOptions().auctions) return;
 
     const snapshot = viewAh();
     const now = getAhNowTicks();
-    if (checkedAt.get(snapshot) === now) return snapshot;
+    if (now < nextExpiry.get(snapshot)) return snapshot;
 
-    const due = snapshot.auctions.some((a) =>
-        a.status === "active" ? now >= a.expiresAt : !(now < a.collectUntil) && !retainedListing(a),
-    );
-    if (!due) {
-        checkedAt.set(snapshot, now);
+    let next = Infinity;
+
+    for (const a of snapshot.auctions) {
+        const active = a.status === "active";
+        if (!active && retainedListing(a)) continue;
+
+        const deadline = active ? a.expiresAt : a.collectUntil;
+        if (deadline < next) next = deadline;
+        if (now >= next) break;
+    }
+    if (now < next) {
+        nextExpiry.set(snapshot, next);
 
         return snapshot;
     }

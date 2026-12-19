@@ -41,6 +41,7 @@ export function enqueueCard(state, cents, description, now, key = description, i
     const matches = (row) => options.combine !== false && row.key === key && Math.sign(row.cents) === sign;
     const active = state.rows.find(matches);
     if (active) {
+        active.rendered = undefined;
         active.count++;
         if (itemQuantity !== undefined) active.itemQuantity += itemQuantity;
         active.cents += cents;
@@ -92,7 +93,7 @@ export function observeBalance(state, total, now, description, key, itemQuantity
 }
 
 // Each nonfinal row occupies 256 UTF-8 bytes so JSON UI can extract its label independently.
-function notificationLine(row, now, options) {
+function notificationLine(row, now, options, pad) {
     let phase = "S";
     if (now >= row.holdUntil || now < row.returnUntil) {
         const step = now >= row.holdUntil ? now - row.holdUntil : row.returnUntil - now;
@@ -102,6 +103,20 @@ function notificationLine(row, now, options) {
     }
     if (options?.animate === false) phase = "S";
 
+    // A card can move between the last and padded positions as other cards expire.
+    // The animation phase always occupies one ASCII byte. Only the body needs measuring.
+    const description = row.description;
+    let body = row.rendered;
+    if (!body || body.description !== description || body.names !== options?.names || body.quantity !== options?.quantity) {
+        body = { description, names: options?.names, quantity: options?.quantity, text: notificationText(row, description, options) };
+        row.rendered = body;
+    }
+    if (pad) body.padded ??= padRow(body.text);
+
+    return phase + (pad ? body.padded : body.text);
+}
+
+function notificationText(row, description, options) {
     const credit = row.cents > 0;
     const color = credit ? "§a" : "§c";
     const amount = (credit ? "+" : "") + formatCents(row.cents).replace("$", "");
@@ -114,8 +129,8 @@ function notificationLine(row, now, options) {
                   auction: "Auction transaction",
                   bounty: "Bounty transaction",
                   order: "Order transaction",
-              }[row.group] ?? row.description)
-            : row.description;
+              }[row.group] ?? description)
+            : description;
     if (row.itemQuantity !== undefined && options?.quantity !== false) {
         if (options?.names === false) count = ` §cx${row.itemQuantity}`;
         else if (row.group === "shop") {
@@ -124,11 +139,11 @@ function notificationLine(row, now, options) {
         }
     }
 
-    return phase + color + label.replace(/~/g, "～") + count + (credit ? " §2§l" : " §4§l") + amount;
+    return color + label.replace(/~/g, "～") + count + (credit ? " §2§l" : " §4§l") + amount;
 }
 
 function padRow(line) {
-    let bytes = 0;
+    let bytes = 1; // Reserve the phase byte.
 
     for (const char of line) {
         const point = char.codePointAt(0);
@@ -138,17 +153,13 @@ function padRow(line) {
     return line + "~".repeat(256 - bytes);
 }
 
-export function updateHud(state, now, send, compact = false) {
-    if (state.observed === undefined) return;
-    if (now < state.nextFrame && compact === state.compact) {
-        if (now >= state.refreshAt) {
-            send(state.lastTitle);
-            state.refreshAt = now + 600;
-        }
+function walletHeader(state, compact) {
+    if (state.wallet === false) return "_".repeat(22);
 
-        return;
-    }
-    expire(state, now);
+    // Display options from getDisplayOptions are immutable. Never reuse a mutable override.
+    const cached = state.header;
+    if (cached && cached.total === state.observed && cached.options === state.options && cached.compact === compact) return cached.text;
+
     let balance = formatDisplayMoney(state.observed, state.options, compact);
     // The wallet label strips ASCII padding spaces and reserves 16 bytes for the amount.
     // Use a nonbreaking space inside grouped numbers if it fits the packet.
@@ -162,12 +173,30 @@ export function updateHud(state, now, send, compact = false) {
     const color = { Pink: "§d", Purple: "§5", Gold: "§6", Green: "§a" }[state.options?.color] ?? "§f";
     // Both styles occupy six UTF-8 bytes, keeping receipt offsets fixed for every color.
     const style = state.options?.boldBalance === false ? "§r" + color : color + "§l";
-    const header = state.wallet === false ? "_".repeat(22) : style + " ".repeat(16 - bytes) + balance;
+    const header = style + " ".repeat(16 - bytes) + balance;
+    if (!state.options || Object.isFrozen(state.options)) {
+        state.header = { total: state.observed, options: state.options, compact, text: header };
+    }
+
+    return header;
+}
+
+export function updateHud(state, now, send, compact = false) {
+    if (state.observed === undefined) return;
+    if (now < state.nextFrame && compact === state.compact) {
+        if (now >= state.refreshAt) {
+            send(state.lastTitle);
+            state.refreshAt = now + 600;
+        }
+
+        return;
+    }
+    expire(state, now);
+    const header = walletHeader(state, compact);
     let title = state.wallet === false && !state.rows.length ? "~LM3:R" : `~LM3:${state.route}` + header;
 
     for (let i = 0; i < state.rows.length; i++) {
-        const line = notificationLine(state.rows[i], now, state.options);
-        title += "\n" + (i < state.rows.length - 1 ? padRow(line) : line);
+        title += "\n" + notificationLine(state.rows[i], now, state.options, i < state.rows.length - 1);
     }
     if (title !== state.lastTitle || now >= state.refreshAt) {
         send(title);

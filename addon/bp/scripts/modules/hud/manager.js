@@ -39,7 +39,9 @@ function objectives() {
     };
 }
 
-function readBalance(player, { dollars, cents } = objectives()) {
+// Share handles only within one synchronous pass. Scores are always read live.
+function readBalance(player, batch) {
+    const { dollars, cents } = batch ? (batch.scores ??= objectives()) : objectives();
     const identity = player.scoreboardIdentity;
     if (!identity || !dollars || !cents) return undefined;
 
@@ -50,7 +52,7 @@ function pulse() {
     const tick = system.currentTick;
     if (tick < nextWake) return;
     nextWake = Infinity;
-    let scores;
+    const batch = {};
 
     // Include overdue groups after a skipped tick. Rescheduled work is always in the future.
     for (const [due, group] of deadlines) {
@@ -65,8 +67,7 @@ function pulse() {
             try {
                 if (tick >= session.nextPoll || state.observed === undefined) {
                     session.nextPoll = tick + serverOptions().poll;
-                    scores ??= objectives();
-                    observeBalance(state, readBalance(player, scores), tick);
+                    observeBalance(state, readBalance(player, batch), tick);
                 }
                 if (tick >= state.nextFrame || tick >= state.refreshAt || compact !== state.compact) {
                     updateHud(
@@ -101,7 +102,7 @@ function forget(id) {
     }
 }
 
-export function syncMoneyHud(player, options = getDisplayOptions(player)) {
+export function syncMoneyHud(player, options = getDisplayOptions(player), batch) {
     const id = player.id;
     let session = sessions.get(id);
     const wallet = hasMoneyHud(player);
@@ -110,7 +111,7 @@ export function syncMoneyHud(player, options = getDisplayOptions(player)) {
             session = { player, state: newHudSession(), nextPoll: system.currentTick + serverOptions().poll };
             sessions.set(id, session);
             try {
-                observeBalance(session.state, readBalance(player), system.currentTick);
+                observeBalance(session.state, readBalance(player, batch), system.currentTick);
             } catch {
                 // The next poll retries initialization.
             }
@@ -126,7 +127,7 @@ export function syncMoneyHud(player, options = getDisplayOptions(player)) {
                 )
             ) {
                 // Account for external scoreboard changes under the filters that were active when they occurred.
-                observeBalance(session.state, readBalance(player), system.currentTick);
+                observeBalance(session.state, readBalance(player, batch), system.currentTick);
                 const visible = (row) =>
                     options.notifications && options[row.group] !== false && (row.cents > 0 || options.spending) && !!row.group;
                 session.state.rows = session.state.rows.filter(visible);

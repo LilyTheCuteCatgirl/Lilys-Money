@@ -9,6 +9,40 @@ export function clearLegacyMoneyDisplaySlots() {
     syncMoneyScoreboards();
 }
 
+// These two display objectives contain only whole-dollar copies. Read each
+// display once per refresh, including participants left over from disconnects.
+// The underlying dollar and cent scores remain live, per-player reads.
+function refreshDisplay(objective, online) {
+    let scores;
+    try {
+        scores = objective.getScores?.();
+    } catch {
+        // Use the individual API if the bulk read is unavailable.
+    }
+
+    const offline = [];
+    if (Array.isArray(scores)) {
+        for (const { participant, score } of scores) {
+            const entry = online.get(participant.id);
+            if (entry) entry.shown = score;
+            else offline.push(participant);
+        }
+    }
+
+    for (const entry of online.values()) {
+        const { identity, whole } = entry;
+        if ((entry.shown ?? objective.getScore(identity)) !== whole) objective.setScore(identity, whole);
+        entry.shown = undefined;
+    }
+    if (Array.isArray(scores)) {
+        for (const identity of offline) objective.removeParticipant(identity);
+    } else {
+        for (const identity of objective.getParticipants()) {
+            if (!online.has(identity.id)) objective.removeParticipant(identity);
+        }
+    }
+}
+
 export function syncMoneyScoreboards(players) {
     const board = world.scoreboard;
     const options = serverOptions();
@@ -50,22 +84,18 @@ export function syncMoneyScoreboards(players) {
     for (const { slot, id, displayed } of displays) {
         const objective = displayed ?? board.getObjective(id) ?? board.addObjective(id, CONFIG.MONEY_DISPLAY_OBJECTIVE_NAME);
 
-        for (const { identity, whole } of online.values()) {
-            if (objective.getScore(identity) !== whole) objective.setScore(identity, whole);
-        }
-        for (const identity of objective.getParticipants()) {
-            if (!online.has(identity.id)) objective.removeParticipant(identity);
-        }
+        refreshDisplay(objective, online);
         if (!displayed) board.setObjectiveAtDisplaySlot(slot, { objective });
     }
 }
 
 export function tickMoneyDisplay() {
     const players = world.getAllPlayers();
+    const batch = {};
 
     for (const player of players) {
         const options = getDisplayOptions(player);
-        syncMoneyHud(player, options);
+        syncMoneyHud(player, options, batch);
         syncMoneyActionbar(player, options);
     }
     syncMoneyScoreboards(players);
