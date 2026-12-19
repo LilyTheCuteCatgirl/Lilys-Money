@@ -28,6 +28,8 @@ import { registerMoneySettingsCommand } from "./commands/moneysettings.js";
 import { registerMoneyHelpCommand } from "./commands/moneyhelp.js";
 import { registerJobCommand } from "./commands/job.js";
 import { registerBountyCommand } from "./commands/bounty.js";
+import { registerAutoSellCommand } from "./commands/autosell.js";
+import { registerAutoSell } from "./modules/autosell/service.js";
 import { registerOrderCommand } from "./commands/order.js";
 import { registerExpiryTask } from "./modules/auction/listings.js";
 import { tickOrders } from "./modules/order/trading.js";
@@ -35,6 +37,7 @@ import { registerAhCommand } from "./commands/ah.js";
 import { initializeMoneyLogging, logPlayerJoin } from "./modules/logging/moneylogging.js";
 
 registerExpiryTask(tickOrders);
+onWorldReady(registerAutoSell);
 
 function configTicks(key, fallback) {
     const n = Math.floor(Number(CONFIG[key] ?? fallback));
@@ -112,7 +115,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
             try {
                 sendChat(
                     player,
-                    "§2Scripts v3.4.7 have launched!§r\n§bLily's money Support Discord: §9https://discord.gg/mVJmmAuQeX\n§rremember to use /moneyhelp for commands and /moneysettings for settings.",
+                    "§2Scripts v3.4.8 have launched!§r\n§bLily's money Support Discord: §9https://discord.gg/mVJmmAuQeX\n§rremember to use /moneyhelp for commands and /moneysettings for settings.",
                 );
             } catch {}
         },
@@ -223,4 +226,5 @@ system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
     registerAhCommand(customCommandRegistry);
     registerBountyCommand(customCommandRegistry);
     registerOrderCommand(customCommandRegistry);
+    registerAutoSellCommand(customCommandRegistry);
 });

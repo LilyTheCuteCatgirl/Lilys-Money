@@ -69,3 +69,13 @@ that should be posible and should work with "->" and what they shouldd show
 ## Auction house browse controls
 - /ah opens with My Items, Search Items and Sort. Search by item name, ID, seller or enchantment, cancel the search form, and clear the filter. Try no matches.
 - Cycle Newest, Cheapest and Most Expensive (total listing price). Check ordering, pagination and that the selected sort remains after visiting an auction or My Items. A new /ah session starts with the admin-configured default; other players are unaffected.
+
+
+## Auto Sell (Bedrock 26.10+ pickup event)
+- `/autosell` opens the menu. Only enabled items show initially. Search for disabled Shop items, enable one, clear search to return to the enabled list, navigate pages, toggle, pause/resume, and close without changes.
+- `/autosell cobblestone on`, `/autosell cobblestone off`, and `/autosell cobblestone` use item autocomplete and change only that player's saved preference.
+- Mine with Fortune, Silk Touch, and pick up dropped stacks with another player nearby. Picking up an enabled ordinary item sells all matching ordinary items in inventory up to the current Shop transaction limit. Test partial stacks merging into existing inventory, duplicate stack entries in one pickup, and native pickup collection shapes. Items that cannot be picked up because the inventory is completely full stay on the ground; no sale occurs until the pickup succeeds.
+- Enable a new item while holding multiple stacks and verify one immediate sale at the current price. An already-enabled on command, disabling, enabling while paused, and resuming do not sweep inventory. Renamed/lore items are not sold; direct Shop purchases or AH/Order collections do not trigger sales until a matching pickup or off-to-on transition. Test a reduced Shop transaction limit and confirm the excess stays in inventory.
+- Disable Shop, Shop selling, or Auto Sell in Server Settings > Shop Settings, or remove/change the selling offer; ensure no stale sale.
+- Reconnect/reload; enabled items and pause remain. Check grouped `AUTO_SELL` history and Shop HUD notifications. Test balance cap and failure handling.
+- On engines without the pickup event, all other commands continue working and Auto Sell shows unavailable. No background inventory scan.

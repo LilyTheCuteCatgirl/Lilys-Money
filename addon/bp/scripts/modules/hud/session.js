@@ -117,7 +117,7 @@ function notificationLine(row, now, options) {
     if (row.itemQuantity !== undefined && options?.quantity !== false) {
         if (options?.names === false) count = ` §cx${row.itemQuantity}`;
         else if (row.group === "shop") {
-            label = label.replace(/^(Shop: (?:bought|sold) )/, (prefix) => `${prefix}${row.itemQuantity} `);
+            label = label.replace(/^(Shop: (?:bought|sold|auto sold) )/, (prefix) => `${prefix}${row.itemQuantity} `);
             count = "";
         }
     }

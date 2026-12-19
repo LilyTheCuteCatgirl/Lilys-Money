@@ -69,6 +69,7 @@ export const MONEY_LOG_EVENT = Object.freeze({
     ORDER_REFUND: "ORDER_REFUND",
     SHOP_BUY: "SHOP_BUY",
     SHOP_SELL: "SHOP_SELL",
+    AUTO_SELL: "AUTO_SELL",
     AH_BUY: "AH_BUY",
     BUY_COMMAND: "BUY_COMMAND",
     SELL_COMMAND: "SELL_COMMAND",
@@ -2351,7 +2352,8 @@ function normalizeMoneyEvent(type, data) {
             ];
         }
         case MONEY_LOG_EVENT.SHOP_BUY:
-        case MONEY_LOG_EVENT.SHOP_SELL: {
+        case MONEY_LOG_EVENT.SHOP_SELL:
+        case MONEY_LOG_EVENT.AUTO_SELL: {
             const player = actorInfo(data?.player ?? data?.actor);
 
             return [

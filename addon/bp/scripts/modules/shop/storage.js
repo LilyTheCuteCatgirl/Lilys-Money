@@ -37,12 +37,36 @@ const shopStore = createDocumentStore("lilymoney:shop_v2", 2, {
         return clean;
     },
 });
+let autoSellOffers;
+
+export function loadAutoSellOffers() {
+    if (!autoSellOffers) {
+        const offers = new Map();
+
+        for (const category of loadShop().categories) {
+            for (const item of category.items) {
+                if (!item.template && item.allowSell && Number.isSafeInteger(item.sell) && item.sell > 0) {
+                    // Ambiguous duplicate prices are not safe to pick automatically.
+                    if (offers.has(item.id) && offers.get(item.id)?.sell !== item.sell) offers.set(item.id, null);
+                    else if (!offers.has(item.id)) offers.set(item.id, item);
+                }
+            }
+        }
+        autoSellOffers = offers;
+    }
+
+    return autoSellOffers;
+}
+
 export function loadShop() {
     return shopStore.load();
 }
 export function saveShop(data) {
+    autoSellOffers = undefined;
+
     return shopStore.save(data);
 }
 export function stageShop(data) {
+    autoSellOffers = undefined;
     shopStore.stage(data);
 }

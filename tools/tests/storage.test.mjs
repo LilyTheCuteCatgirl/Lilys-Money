@@ -171,6 +171,7 @@ test("main links the pack, registers commands, installs form layouts and saves a
         "moneyhelp",
         "job",
         "ah",
+        "autosell",
         "bounty",
         "order",
     ];

@@ -34,7 +34,7 @@ const QUICK_START_BODY =
     "§8Need more details? Open the Commands section.";
 
 const CREDITS_BODY =
-    "§d§lLily's Money v3.4.7§r\n\n" +
+    "§d§lLily's Money v3.4.8§r\n\n" +
     "§fMade by: §dLilyTheCatgirl§r\n" +
     "§fMinecraft name: §dLilyTheCat9862§r\n" +
     "§8You can friend me to join my maps if you want!\n\n" +
@@ -261,6 +261,17 @@ const COMMAND_PAGES = [
             "§8- §fIf too many expired items pile up, the oldest expired item can be deleted.\n\n" +
             "§c§lShulker warning§r\n" +
             "§8- §fShulker boxes are blocked because their contents cannot be safely stored.",
+    },
+    {
+        name: "/autosell",
+        aliases: "",
+        type: "player",
+        icon: "textures/items/emerald",
+        buttonText: "Automatically sell items",
+        body:
+            "§a§l/autosell§r\nManage your personal Auto Sell list, search items, or pause all sales.\n\n" +
+            "§a/autosell <item> [on/off]§r\nEnable or disable an item, or omit on/off to toggle it.\n\n" +
+            "§fEnabling an item or picking up that enabled item sells matching plain stackable items in your inventory at the normal Shop sell price, up to the configured per-transaction limit. Pausing prevents automatic sales. Auto Sell requires the stable pickup event (Bedrock 26.10 or later) and respects server Shop and selling settings.",
     },
     {
         name: "/order",
