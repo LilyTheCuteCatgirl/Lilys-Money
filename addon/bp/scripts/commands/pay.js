@@ -119,38 +119,51 @@ function transferPayment(source, target, amount) {
 }
 
 // Session-only requests. Keep IDs and cents, never live player objects or reserved funds.
+// All requests have the same lifetime. Set insertion order is also expiry
+// order, while the payer index limits a response to that player's inbox.
 const pending = new Set();
+const byPayer = new Map();
 const lastSent = new Map();
 const lifetime = 60 * 20;
 const cooldown = 5 * 20;
 
 export function clearRequests() {
     pending.clear();
+    byPayer.clear();
     lastSent.clear();
 }
 
+function removeRequest(entry) {
+    if (!pending.delete(entry)) return false;
+
+    const entries = byPayer.get(entry.payer);
+    entries.delete(entry);
+    if (!entries.size) byPayer.delete(entry.payer);
+
+    return true;
+}
+
 export function clearInbox(id) {
-    for (const entry of pending) {
-        if (entry.payer === id) pending.delete(entry);
-    }
+    const entries = byPayer.get(id);
+    if (entries) for (const entry of entries) removeRequest(entry);
 }
 
 function forgetRequests(id) {
     lastSent.delete(id);
+    clearInbox(id);
     for (const entry of pending) {
-        if (entry.payer === id || entry.requester === id) pending.delete(entry);
+        if (entry.requester === id) removeRequest(entry);
     }
 }
 
 function inbox(id, now) {
-    const result = [];
-
     for (const entry of pending) {
-        if (entry.expires <= now) pending.delete(entry);
-        else if (entry.payer === id) result.push(entry);
+        if (entry.expires > now) break;
+        removeRequest(entry);
     }
 
-    return result;
+    // Snapshot the original entry objects for the deferred acceptance check.
+    return Array.from(byPayer.get(id) ?? []);
 }
 
 function requestMoney(requester, payer, amount, now) {
@@ -159,7 +172,10 @@ function requestMoney(requester, payer, amount, now) {
     if (now - (lastSent.get(requester.id) ?? -Infinity) < cooldown) return "Wait five seconds between requests.";
     if (entries.length >= 10) return "That player's request inbox is full.";
     lastSent.set(requester.id, now);
-    pending.add({ requester: requester.id, name: requester.name, payer: payer.id, amount, expires: now + lifetime });
+    const entry = { requester: requester.id, name: requester.name, payer: payer.id, amount, expires: now + lifetime };
+    pending.add(entry);
+    if (!byPayer.has(entry.payer)) byPayer.set(entry.payer, new Set());
+    byPayer.get(entry.payer).add(entry);
 }
 
 const success = () => ({ status: CustomCommandStatus.Success });
@@ -233,7 +249,7 @@ function respond(origin, raw, accept) {
             let denied = 0;
 
             for (const entry of selected) {
-                if (!live.includes(entry) || !pending.delete(entry)) continue;
+                if (!live.includes(entry) || !removeRequest(entry)) continue;
                 denied++;
                 const requester = online.find((player) => player.id === entry.requester);
                 if (requester) sendChat(requester, `§f${payer.name} §cdeclined your request for §e${formatCents(entry.amount)}§c.`);
@@ -249,7 +265,7 @@ function respond(origin, raw, accept) {
 
             return sendChat(payer, "§cPayment requests are disabled.");
         }
-        if (!live.includes(entry) || !pending.delete(entry)) return sendChat(payer, "§cThis request is no longer pending.");
+        if (!live.includes(entry) || !removeRequest(entry)) return sendChat(payer, "§cThis request is no longer pending.");
 
         const requester = online.find((player) => player.id === entry.requester);
         if (!requester) return sendChat(payer, "§cThe requester is offline.");

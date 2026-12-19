@@ -7,7 +7,7 @@ import { viewShop } from "./storage.js";
 import { templateKey, isPotionItem } from "../items/templates.js";
 import { ModalFormData, ActionFormData } from "@minecraft/server-ui";
 import { formatCents } from "../economy/formatting.js";
-import { getInventoryContainer } from "../inventory/items.js";
+import { getInventoryContainer, occupiedSlots } from "../inventory/items.js";
 import { ensureMoneyObjectives, getBalanceCents } from "../economy/balance.js";
 import { runTrade, changeTradeBalance } from "../economy/trade.js";
 import { logMoneyEvent } from "../logging/moneylogging.js";
@@ -26,17 +26,29 @@ function shopMatcher(it) {
     return (stack) => {
         if (!stack || !itemId) return false;
 
-        return it.template ? stackMatchesTemplate(stack, template) : stack.typeId === itemId;
+        if (it.template) {
+            if (!template || (stack.typeId !== template.typeId && normalizeItemId(stack.typeId) !== template.typeId)) return false;
+
+            return stackMatchesTemplate(stack, template);
+        }
+
+        return stack.typeId === itemId;
     };
 }
 
-function countShopItems(container, it) {
+function countShopItems(container, it, needed) {
     const matches = shopMatcher(it);
     let count = 0;
 
-    for (let i = 0; i < container.size; i++) {
+    const size = container.size;
+    let occupied = occupiedSlots(container, size);
+
+    for (let i = 0; i < size && occupied; i++) {
         const s = container.getItem(i);
+        if (!s) continue;
+        occupied--;
         if (matches(s)) count += s.amount;
+        if (count >= needed) break;
     }
 
     return count;
@@ -57,18 +69,30 @@ function removeShopItems(container, it, amount, onRollback) {
     if (remaining) throw new Error("Not enough matching items.");
 }
 
+// Only retain references from the current immutable catalog. Every confirmation
+// still checks the current side, price and template, including duplicate IDs.
+const offerIndexes = new WeakMap();
+
 function offerAvailable(it, side) {
+    const shop = viewShop();
+    let offers = offerIndexes.get(shop);
+    if (!offers) {
+        offers = new Map();
+        for (const category of shop.categories) {
+            for (const entry of category.items) {
+                const group = offers.get(entry.id);
+                if (group) group.push(entry);
+                else offers.set(entry.id, [entry]);
+            }
+        }
+        offerIndexes.set(shop, offers);
+    }
+
     const allowed = side === "buy" ? "allowBuy" : "allowSell";
 
-    return viewShop().categories.some((category) =>
-        category.items.some(
-            (entry) =>
-                entry.id === it.id &&
-                entry[allowed] &&
-                entry[side] === it[side] &&
-                templateKey(entry.template) === templateKey(it.template),
-        ),
-    );
+    return offers
+        .get(it.id)
+        ?.some((entry) => entry[allowed] && entry[side] === it[side] && templateKey(entry.template) === templateKey(it.template));
 }
 
 async function askQuantity(player, title, min, max, defaultAmount = 1) {
@@ -172,7 +196,7 @@ export async function flowBuy(player, it) {
     const inv = getInventoryContainer(player);
     if (!inv) return shopMessage(player, "§cNo inventory container.");
 
-    const spaceLeft = getCapacityForShopItem(inv, it);
+    const spaceLeft = getCapacityForTemplate(inv, template, serverOptions().maxItems);
     if (spaceLeft <= 0) {
         return shopMessage(player, "§cNot enough inventory space.");
     }
@@ -209,7 +233,7 @@ export async function flowBuy(player, it) {
         return shopMessage(player, `§cNot enough money. Need §e${formatCents(totalCost)}§c but you have §e${formatCents(balNow)}§c.`);
     }
 
-    if (!canFitExactShopItem(invNow, it, qty)) {
+    if (getCapacityForTemplate(invNow, getTemplateForShopItem(it), qty) < qty) {
         return shopMessage(player, "§cNot enough inventory space.");
     }
 
@@ -219,19 +243,18 @@ export async function flowBuy(player, it) {
         addTemplateItems(invNow, template, qty, onRollback);
     });
     if (!ok) return shopMessage(player, "§cPurchase failed. Check the Content Log for details.");
-    recordHudChange(player, next + totalCost, next, `Shop: bought ${shopItemTitle(it)}`, undefined, qty);
+
+    const itemName = shopItemTitle(it);
+    recordHudChange(player, next + totalCost, next, `Shop: bought ${itemName}`, undefined, qty);
     logMoneyEvent("SHOP_BUY", {
         player,
         itemId: it.id,
-        itemName: shopItemTitle(it),
+        itemName,
         quantity: qty,
         amountCents: totalCost,
         balanceAfter: next,
     });
-    shopMessage(
-        player,
-        `§2Bought §e${qty}§2 x §f${shopItemTitle(it)}§2 for §e${formatCents(totalCost)}§2. Balance: §e${formatCents(next)}§2.`,
-    );
+    shopMessage(player, `§2Bought §e${qty}§2 x §f${itemName}§2 for §e${formatCents(totalCost)}§2. Balance: §e${formatCents(next)}§2.`);
     playMoneySound(player, "spend");
 }
 
@@ -246,7 +269,7 @@ export async function flowSell(player, it) {
     const inv = getInventoryContainer(player);
     if (!inv) return shopMessage(player, "§cNo inventory container.");
 
-    const have = countShopItems(inv, it);
+    const have = countShopItems(inv, it, serverOptions().maxItems);
     if (have <= 0) return shopMessage(player, `§cYou have no §f${shopItemTitle(it)}§c to sell.`);
 
     const maxSell = Math.min(serverOptions().maxItems, have);
@@ -270,7 +293,7 @@ export async function flowSell(player, it) {
     const invNow = getInventoryContainer(player);
     if (!invNow) return shopMessage(player, "§cNo inventory container.");
 
-    const haveNow = countShopItems(invNow, it);
+    const haveNow = countShopItems(invNow, it, qty);
     if (haveNow < qty) {
         return shopMessage(player, `§cYou do not have enough §f${shopItemTitle(it)}§c anymore.`);
     }
@@ -281,25 +304,17 @@ export async function flowSell(player, it) {
         next = changeTradeBalance(dollarsObj, centsObj, player.scoreboardIdentity, totalPay, onRollback);
     });
     if (!ok) return shopMessage(player, "§cSale failed. Check the Content Log for details.");
-    recordHudChange(player, next - totalPay, next, `Shop: sold ${shopItemTitle(it)}`, undefined, qty);
+
+    const itemName = shopItemTitle(it);
+    recordHudChange(player, next - totalPay, next, `Shop: sold ${itemName}`, undefined, qty);
     logMoneyEvent("SHOP_SELL", {
         player,
         itemId: it.id,
-        itemName: shopItemTitle(it),
+        itemName,
         quantity: qty,
         amountCents: totalPay,
         balanceAfter: next,
     });
-    shopMessage(
-        player,
-        `§2Sold §e${qty}§2 x §f${shopItemTitle(it)}§2 for §e${formatCents(totalPay)}§2. Balance: §e${formatCents(next)}§2.`,
-    );
+    shopMessage(player, `§2Sold §e${qty}§2 x §f${itemName}§2 for §e${formatCents(totalPay)}§2. Balance: §e${formatCents(next)}§2.`);
     playMoneySound(player);
-}
-
-function getCapacityForShopItem(inv, it) {
-    return getCapacityForTemplate(inv, getTemplateForShopItem(it));
-}
-function canFitExactShopItem(inv, it, qty) {
-    return getCapacityForShopItem(inv, it) >= qty;
 }

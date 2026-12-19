@@ -143,9 +143,9 @@ export function sanitizeShop(shop) {
 
 const searchCache = new WeakMap();
 
-function shopSearchText(itemId, categoryName = "", it = null) {
+function shopSearchFields(itemId, categoryName = "", it = null) {
     const cached = searchCache.get(it);
-    if (cached && cached.categoryName === categoryName) return cached.text;
+    if (cached && cached.categoryName === categoryName) return cached;
 
     const full = String(itemId ?? "").toLowerCase();
     const short = full.replace(/^minecraft:/, "");
@@ -163,9 +163,10 @@ function shopSearchText(itemId, categoryName = "", it = null) {
         : "";
 
     const text = `${full} ${short} ${spaced} ${cat} ${customName} ${lore} ${ench}`;
-    if (it && Object.isFrozen(it)) searchCache.set(it, { categoryName, text });
+    const fields = { categoryName, text, short, spaced, title: t?.nameTag };
+    if (it && Object.isFrozen(it)) searchCache.set(it, fields);
 
-    return text;
+    return fields;
 }
 
 export function findItemInShop(shop, rawQuery) {
@@ -181,16 +182,12 @@ export function findItemInShop(shop, rawQuery) {
 
         for (let ii = 0; ii < cat.items.length; ii++) {
             const it = cat.items[ii];
-            const searchText = shopSearchText(it.id, cat.name, it);
+            const fields = shopSearchFields(it.id, cat.name, it);
+            if (!tokens.every((token) => fields.text.includes(token))) continue;
 
-            const ok = tokens.every((token) => searchText.includes(token));
-            if (!ok) continue;
-
-            const short = String(it.id ?? "")
-                .toLowerCase()
-                .replace(/^minecraft:/, "");
-            const spaced = short.replace(/[_:\-]+/g, " ");
-            const cleanTitle = stripColors(shopItemTitle(it)).toLowerCase();
+            // Normalize ranking data lazily, only for matching catalog entries.
+            const { short, spaced } = fields;
+            const cleanTitle = (fields.cleanTitle ??= stripColors(fields.title || niceIdName(it.id)).toLowerCase());
 
             let score = 0;
 

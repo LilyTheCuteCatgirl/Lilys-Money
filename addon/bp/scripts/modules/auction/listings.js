@@ -29,15 +29,42 @@ export function sameSeller(player, auction) {
     return pid && pid === String(auction?.sellerIdentityId ?? "");
 }
 
+// Index the read-only snapshot on demand. A trade operates on a mutable
+// draft instead and must count its own current listings directly.
+const sellerIndexes = new WeakMap();
+
 export function getPlayerAuctions(ah, player) {
     const id = getPlayerIdentityId(player);
     if (!id) return [];
+    if (!Object.isFrozen(ah)) return ah.auctions.filter((a) => String(a.sellerIdentityId) === id);
 
-    return ah.auctions.filter((a) => String(a.sellerIdentityId) === id);
+    let sellers = sellerIndexes.get(ah);
+    if (!sellers) {
+        sellers = new Map();
+        for (const auction of ah.auctions) {
+            const seller = String(auction.sellerIdentityId);
+            const listings = sellers.get(seller);
+            if (listings) listings.push(auction);
+            else sellers.set(seller, [auction]);
+        }
+        sellerIndexes.set(ah, sellers);
+    }
+
+    // My Items sorts this result in place.
+    return sellers.get(id)?.slice() ?? [];
 }
 
 export function countActivePlayerAuctions(ah, player) {
-    return getPlayerAuctions(ah, player).filter((a) => a.status === "active").length;
+    const id = getPlayerIdentityId(player);
+    if (!id) return 0;
+
+    let count = 0;
+
+    for (const a of ah.auctions) {
+        if (a.status === "active" && String(a.sellerIdentityId) === id) count++;
+    }
+
+    return count;
 }
 
 // Older potion and shulker box templates lack the data needed to return the original item. Keep those listings during cleanup.
@@ -172,10 +199,18 @@ export function searchAuctions(query, ah = viewAh(), sort = serverOptions().sort
     return matches;
 }
 
+const listingIndexes = new WeakMap();
+
 export function findAuctionById(id) {
     const ah = viewAh();
+    let listings = listingIndexes.get(ah);
+    if (!listings) {
+        listings = new Map();
+        for (const a of ah.auctions) listings.set(a.id, a);
+        listingIndexes.set(ah, listings);
+    }
 
-    return ah.auctions.find((a) => a.id === String(id)) ?? null;
+    return listings.get(String(id)) ?? null;
 }
 
 // Other economy features can share the existing expiry schedule without importing their modules here.
@@ -200,9 +235,17 @@ configuredInterval("expiry", (ticks) => {
     }
 });
 
+const titles = new WeakMap();
+
 export function auctionTitle(a) {
+    const cached = titles.get(a);
+    if (cached !== undefined) return cached;
+
     const t = normalizeTemplate(a?.template);
     if (!t) return "Unknown Item";
 
-    return t.nameTag || niceIdName(t.typeId);
+    const title = t.nameTag || niceIdName(t.typeId);
+    if (Object.isFrozen(a)) titles.set(a, title);
+
+    return title;
 }

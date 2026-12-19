@@ -102,10 +102,10 @@ function forget(id) {
     }
 }
 
-export function syncMoneyHud(player, options = getDisplayOptions(player), batch) {
+export function syncMoneyHud(player, options = getDisplayOptions(player), batch, tags = player) {
     const id = player.id;
     let session = sessions.get(id);
-    const wallet = hasMoneyHud(player);
+    const wallet = hasMoneyHud(tags);
     if (wallet || options.notifications) {
         if (!session) {
             session = { player, state: newHudSession(), nextPoll: system.currentTick + serverOptions().poll };
@@ -137,8 +137,8 @@ export function syncMoneyHud(player, options = getDisplayOptions(player), batch)
             session.state.options = options;
             session.state.nextFrame = 0;
         }
-        session.compact = hasCompactMoney(player);
-        const route = "BCDE"[HUD_POSITIONS.indexOf(getHudPosition(player))];
+        session.compact = hasCompactMoney(tags);
+        const route = "BCDE"[HUD_POSITIONS.indexOf(getHudPosition(tags))];
         if (session.state.route !== route) {
             session.state.route = route;
             session.state.nextFrame = 0;

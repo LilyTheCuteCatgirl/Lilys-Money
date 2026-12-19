@@ -128,10 +128,19 @@ export function createOrder(player, itemId, quantity, price) {
     )
         return fail(`Invalid quantity or price. Minimum unit price: §e${formatCents(opts.orderMinimum)}§c.`);
 
-    const own = listOrders().rows.filter((r) => ownsOrder(player, r));
+    const ownerId = String(player.scoreboardIdentity.id);
+    const { rows } = listOrders();
     const now = orderNow();
-    if (own.filter((r) => isActive(r, now)).length >= opts.orderActive) return fail("You have reached the active order limit.");
-    if (own.length >= 100 + opts.orderActive) return fail("Collect or recover your older orders before creating more.");
+    let own = 0;
+    let active = 0;
+
+    for (const r of rows) {
+        if (r.ownerId !== ownerId) continue;
+        own++;
+        if (isActive(r, now)) active++;
+    }
+    if (active >= opts.orderActive) return fail("You have reached the active order limit.");
+    if (own >= 100 + opts.orderActive) return fail("Collect or recover your older orders before creating more.");
 
     const a = accounts();
     if (!a) return fail("Balances unavailable.");
@@ -144,7 +153,7 @@ export function createOrder(player, itemId, quantity, price) {
         v: 1,
         id: nextOrderId(),
         revision: 1,
-        ownerId: String(player.scoreboardIdentity.id),
+        ownerId,
         ownerName: player.name,
         itemId,
         quantity,
@@ -178,7 +187,7 @@ export function fulfillOrder(player, snapshot, quantity) {
     const r = readOrder(snapshot.id);
     if (!same(r, snapshot) || !isActive(r)) return fail("This order changed. Reopen it to review the current quantity.");
     if (!ready(player) || ownsOrder(player, r)) return fail("You cannot fulfil your own order.");
-    if (!quantityValid(quantity, r.quantity - r.delivered) || inspectInventory(player, r.itemId).count < quantity)
+    if (!quantityValid(quantity, r.quantity - r.delivered) || inspectInventory(player, r.itemId, { items: quantity }).count < quantity)
         return fail("Not enough matching plain items, or the inventory changed.");
 
     const a = accounts();
@@ -218,7 +227,7 @@ export function collectOrder(player, snapshot, quantity) {
     const r = readOrder(snapshot.id);
     if (!same(r, snapshot)) return fail("This order changed. Reopen the menu.");
     if (!ready(player) || !ownsOrder(player, r)) return fail("This is not your order.");
-    if (!quantityValid(quantity, r.delivered - r.collected) || inspectInventory(player, r.itemId).capacity < quantity)
+    if (!quantityValid(quantity, r.delivered - r.collected) || inspectInventory(player, r.itemId, { space: quantity }).capacity < quantity)
         return fail("Not enough inventory space, or the order changed.");
     if (
         !settle((undo) => {

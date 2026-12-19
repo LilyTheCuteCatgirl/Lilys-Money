@@ -18,8 +18,8 @@ const itemName = (r) => niceIdName(r.itemId);
 const icon = (id) => getItemIconFromId(id);
 const remaining = (r) => r.quantity - r.delivered;
 const collectable = (r) => r.delivered - r.collected;
-const statusText = (r) =>
-    isActive(r) ? "§2§lActive" : r.status === "completed" ? "§2§lCompleted" : r.status === "cancelled" ? "§cCancelled" : "§cExpired";
+const statusText = (r, active) =>
+    active ? "§2§lActive" : r.status === "completed" ? "§2§lCompleted" : r.status === "cancelled" ? "§cCancelled" : "§cExpired";
 const report = (player, result) => {
     if (!result.ok) sendChat(player, `§c${result.error}`);
 };
@@ -141,20 +141,21 @@ async function details(player, id) {
         if (!r) return;
 
         const own = ownsOrder(player, r);
-        const active = isActive(r);
+        const now = orderNow();
+        const active = isActive(r, now);
         const inventory = inspectInventory(player, r.itemId);
         const max = own ? Math.min(collectable(r), inventory.capacity) : Math.min(remaining(r), inventory.count);
         const body = [
             `§8Item: §f${itemName(r)}`,
             `§8Buyer: §f${r.ownerName}`,
-            `§8Status: ${statusText(r)}`,
+            `§8Status: ${statusText(r, active)}`,
             `§8Requested: §e${r.quantity}`,
             `§8Delivered: §e${r.delivered}/${r.quantity}`,
             `§8Still needed: §e${active ? remaining(r) : 0}`,
             `§8Price per item: §e${formatCents(r.price)}`,
             `§8Reserved: §e${formatCents(r.escrow)}`,
         ];
-        if (active) body.push(`§8Expires in: §f${Math.ceil((r.expires - orderNow()) / TICKS_PER_DAY)}d`);
+        if (active) body.push(`§8Expires in: §f${Math.ceil((r.expires - now) / TICKS_PER_DAY)}d`);
         if (own)
             body.push(
                 `§8Ready to collect: §e${collectable(r)}`,
@@ -227,8 +228,9 @@ async function myOrders(player) {
 
     while (player.isValid !== false) {
         const { rows, unreadable } = listOrders();
+        const ownerId = String(player.scoreboardIdentity?.id ?? "");
         const own = sorted(
-            rows.filter((r) => ownsOrder(player, r)),
+            rows.filter((r) => r.ownerId === ownerId),
             sorts[0],
         );
         const pages = Math.max(1, Math.ceil(own.length / PAGE_SIZE));
@@ -239,11 +241,14 @@ async function myOrders(player) {
         );
         const actions = [];
         if (serverOptions().orders) addButton(form, actions, "§2§lCreate New Order", plusIcon, "create");
+
+        const now = own.length ? orderNow() : 0;
+
         for (const r of own.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
             addButton(
                 form,
                 actions,
-                `§8§l${itemName(r)} x${r.quantity}\n§r${statusText(r)} §r§8| §2${r.delivered}/${r.quantity} delivered §8| §d${collectable(r)} ready`,
+                `§8§l${itemName(r)} x${r.quantity}\n§r${statusText(r, isActive(r, now))} §r§8| §2${r.delivered}/${r.quantity} delivered §8| §d${collectable(r)} ready`,
                 icon(r.itemId),
                 r.id,
             );

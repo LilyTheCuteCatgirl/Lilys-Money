@@ -56,7 +56,7 @@ export function buyAuction(player, auctionId) {
 
         return "details";
     }
-    if (getCapacityForTemplate(inv, a.template) < a.amount) {
+    if (getCapacityForTemplate(inv, a.template, a.amount) < a.amount) {
         msg(player, "§cYou do not have enough inventory space.");
 
         return "details";
@@ -87,14 +87,16 @@ export function buyAuction(player, auctionId) {
 
         return "details";
     }
-    recordHudChange(player, buyerBalanceAfter + a.price, buyerBalanceAfter, `Auction: bought ${auctionTitle(a)}`, undefined, a.amount);
+
+    const itemName = auctionTitle(a);
+    recordHudChange(player, buyerBalanceAfter + a.price, buyerBalanceAfter, `Auction: bought ${itemName}`, undefined, a.amount);
     settleAuctionSeller(a.sellerIdentityId, sellerBalanceAfter - a.price, sellerBalanceAfter);
     logMoneyEvent("AH_BUY", {
         buyer: player,
         sellerIdentityId: a.sellerIdentityId,
         sellerName: a.sellerName,
         itemId: a?.template?.typeId ?? "",
-        itemName: auctionTitle(a),
+        itemName,
         quantity: a.amount,
         amountCents: a.price,
         buyerBalanceAfter,
@@ -102,7 +104,7 @@ export function buyAuction(player, auctionId) {
 
     msg(
         player,
-        `§2Bought §e${a.amount}§2 x §f${auctionTitle(a)}§2 for §e${formatCents(a.price)}§2. Balance: §e${formatCents(buyerBalanceAfter)}§2.`,
+        `§2Bought §e${a.amount}§2 x §f${itemName}§2 for §e${formatCents(a.price)}§2. Balance: §e${formatCents(buyerBalanceAfter)}§2.`,
     );
     playMoneySound(player, "spend");
 
@@ -126,7 +128,7 @@ export function cancelAuction(player, auctionId) {
 
         return "details";
     }
-    if (getCapacityForTemplate(inv, a.template) < a.amount) {
+    if (getCapacityForTemplate(inv, a.template, a.amount) < a.amount) {
         msg(player, "§cYou need inventory space before cancelling this auction.");
 
         return "details";
@@ -156,7 +158,7 @@ export function claimExpiredAuction(player, auctionId) {
 
         return "details";
     }
-    if (getCapacityForTemplate(inv, a.template) < a.amount) {
+    if (getCapacityForTemplate(inv, a.template, a.amount) < a.amount) {
         msg(player, "§cYou need inventory space to claim this item.");
 
         return "details";

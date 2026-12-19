@@ -70,7 +70,7 @@ function quoteInventory(player, id) {
     const limit = serverOptions().maxItems;
     if (!offer || !Number.isSafeInteger(limit) || limit <= 0) return;
 
-    const { count } = inspectInventory(player, id);
+    const { count } = inspectInventory(player, id, { items: limit });
     const amount = Math.min(count, limit);
     const pay = offer.sell * amount;
     if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(pay) || pay <= 0) return;

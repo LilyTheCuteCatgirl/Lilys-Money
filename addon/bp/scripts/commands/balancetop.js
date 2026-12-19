@@ -37,6 +37,23 @@ function buildTopMoneyMessage(rows, page, perPage, viewer) {
     return text.trimEnd();
 }
 
+// Keep getParticipants order for ties. A bulk read may have a different order
+// or omit an identity, so fill only known IDs and fall back per missing score.
+function readScores(objective, rows, field) {
+    if (!rows.size || typeof objective.getScores !== "function") return;
+    try {
+        for (const { participant, score } of objective.getScores()) {
+            const id = participant?.id;
+            if (id == null || typeof score !== "number") continue;
+
+            const row = rows.get(String(id));
+            if (row && row.identity?.id === id) row[field] = score;
+        }
+    } catch {
+        // Missing scores still use getScoreSafe below.
+    }
+}
+
 function handleTopMoney(origin, pageArg) {
     const page = Number.isInteger(pageArg) ? pageArg : 1;
     if (page < 1) return { status: CustomCommandStatus.Failure, message: chatText("Page must be 1 or higher.") };
@@ -57,18 +74,23 @@ function handleTopMoney(origin, pageArg) {
         // Use the scoreboard ID when available so renamed participants keep one entry.
         const ids = new Map();
 
-        for (const ident of p1) ids.set(String(ident?.id ?? ident?.displayName ?? Math.random()), ident);
-        for (const ident of p2) ids.set(String(ident?.id ?? ident?.displayName ?? Math.random()), ident);
+        for (const participants of [p1, p2]) {
+            for (const identity of participants) {
+                const key = String(identity?.id ?? identity?.displayName ?? Math.random());
+                const row = ids.get(key);
+                if (row) row.identity = identity;
+                else ids.set(key, { identity });
+            }
+        }
 
-        const rows = [];
+        readScores(dollarsObj, ids, "dollars");
+        readScores(centsObj, ids, "cents");
+        const rows = Array.from(ids.values());
 
-        for (const ident of ids.values()) {
-            const d = getScoreSafe(dollarsObj, ident);
-            const c = getScoreSafe(centsObj, ident);
-            rows.push({
-                identity: ident,
-                total: d * 100 + c,
-            });
+        for (const row of rows) {
+            const d = row.dollars ?? getScoreSafe(dollarsObj, row.identity);
+            const c = row.cents ?? getScoreSafe(centsObj, row.identity);
+            row.total = d * 100 + c;
         }
 
         rows.sort((a, b) => b.total - a.total);

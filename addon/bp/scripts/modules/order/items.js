@@ -1,5 +1,5 @@
 import { ItemStack, ItemTypes } from "@minecraft/server";
-import { getInventoryContainer } from "../inventory/items.js";
+import { getInventoryContainer, occupiedSlots } from "../inventory/items.js";
 import { stackToTemplate, templateHasCustomData } from "../items/templates.js";
 
 // Only plain stackable vanilla items; known data-bearing families are excluded even if stackable.
@@ -38,21 +38,36 @@ export function matchesPlain(stack, probe) {
         return false;
     }
 }
-export function inspectInventory(player, id) {
+// Full counts are needed for menus. Preflight checks can stop at the required
+// number of plain items or free spaces. movePlain still verifies every write.
+export function inspectInventory(player, id, { items = Infinity, space = Infinity } = {}) {
     const probe = plainProbe(id);
     const container = getInventoryContainer(player);
     if (!probe || !container) return { count: 0, capacity: 0 };
 
     let count = 0;
     let capacity = 0;
+    const max = probe.maxAmount;
 
-    for (let i = 0; i < container.size; i++) {
-        const stack = container.getItem(i);
-        if (!stack) capacity += probe.maxAmount;
-        else if (matchesPlain(stack, probe)) {
-            count += stack.amount;
-            capacity += probe.maxAmount - stack.amount;
+    const size = container.size;
+    let occupied = occupiedSlots(container, size);
+
+    for (let i = 0; i < size; i++) {
+        if (!occupied) {
+            capacity += (size - i) * max;
+            break;
         }
+
+        const stack = container.getItem(i);
+        if (!stack) capacity += max;
+        else {
+            occupied--;
+            if (matchesPlain(stack, probe)) {
+                count += stack.amount;
+                capacity += max - stack.amount;
+            }
+        }
+        if (count >= items || capacity >= space) break;
     }
 
     return { count, capacity };

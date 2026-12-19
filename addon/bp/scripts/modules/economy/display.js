@@ -89,14 +89,28 @@ export function syncMoneyScoreboards(players) {
     }
 }
 
+// Re-read tags each refresh, including changes made by commands. A single
+// snapshot serves HUD, corner, compact mode and actionbar checks for this pass.
+function displayTags(player) {
+    try {
+        const tags = player.getTags?.();
+        if (Array.isArray(tags) && tags.length) return { hasTag: (tag) => tags.includes(tag) };
+    } catch {
+        // Some player wrappers expose only the individual tag API.
+    }
+
+    return player;
+}
+
 export function tickMoneyDisplay() {
     const players = world.getAllPlayers();
     const batch = {};
 
     for (const player of players) {
         const options = getDisplayOptions(player);
-        syncMoneyHud(player, options, batch);
-        syncMoneyActionbar(player, options);
+        const tags = displayTags(player);
+        syncMoneyHud(player, options, batch, tags);
+        syncMoneyActionbar(player, options, tags);
     }
     syncMoneyScoreboards(players);
 }

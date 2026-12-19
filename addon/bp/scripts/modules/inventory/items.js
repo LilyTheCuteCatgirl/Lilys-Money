@@ -4,6 +4,19 @@ export function getInventoryContainer(player) {
     return player?.getComponent("minecraft:inventory")?.container ?? null;
 }
 
+// Only for synchronous, read-only quotes. Never reuse this across a form,
+// an inventory write, or rollback. Older wrappers may not expose the count.
+export function occupiedSlots(container, size) {
+    try {
+        const empty = container.emptySlotsCount;
+        if (Number.isInteger(empty) && empty >= 0 && empty <= size) return size - empty;
+    } catch {
+        // Fall back to visiting all slots.
+    }
+
+    return size;
+}
+
 export function getMaxStack(itemId) {
     const itemType = ItemTypes.get(itemId);
     if (!itemType) return 64;
@@ -13,7 +26,7 @@ export function getMaxStack(itemId) {
     return Math.max(1, probe.maxAmount ?? 64);
 }
 
-export function getCapacityForItem(container, itemId) {
+export function getCapacityForItem(container, itemId, needed = Infinity) {
     const maxStack = getMaxStack(itemId);
     let capacity = 0;
 
@@ -21,13 +34,14 @@ export function getCapacityForItem(container, itemId) {
         const s = container.getItem(i);
         if (!s) capacity += maxStack;
         else if (s.typeId === itemId && s.amount < maxStack) capacity += maxStack - s.amount;
+        if (capacity >= needed) break;
     }
 
     return capacity;
 }
 
 export function canFitExact(container, itemId, amount) {
-    return getCapacityForItem(container, itemId) >= amount;
+    return getCapacityForItem(container, itemId, amount) >= amount;
 }
 
 export function addExactItems(container, itemId, amount) {
