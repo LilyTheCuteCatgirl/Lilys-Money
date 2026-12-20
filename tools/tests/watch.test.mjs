@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ROOT, BP, RP, BP_FOLDER_NAME, RP_FOLDER_NAME } from "../project.mjs";
+import { ROOT, BP, RP, BP_FOLDER_NAME, RP_FOLDER_NAME, destinationPaths, readManifest, syncDevelopmentPacks } from "../project.mjs";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -32,10 +32,23 @@ test("watch replaces existing packs, creates missing packs, and only re-syncs on
         fs.copyFileSync(path.join(ROOT, "tools", file), path.join(projectTools, file));
     }
     fs.mkdirSync(devBp, { recursive: true });
+    fs.copyFileSync(path.join(BP, "manifest.json"), path.join(devBp, "manifest.json"));
     fs.writeFileSync(path.join(devBp, "old-unmanaged-copy.txt"), "remove me");
     fs.mkdirSync(path.dirname(devRp), { recursive: true }); // Start with a missing resource pack directory to exercise first-time deployment.
     fs.mkdirSync(path.join(mcRoot, "development_behavior_packs", "UnrelatedPack"));
     fs.writeFileSync(path.join(mcRoot, "development_behavior_packs", "UnrelatedPack", "keep.txt"), "do not touch");
+    const assertDebugCopies = () => {
+        for (const [source, deployed, folderName, suffix] of [
+            [BP, devBp, "Lilys Money BP [debug]", "BP"],
+            [RP, devRp, "Lilys Money RP [debug]", "RP"],
+        ]) {
+            const original = readManifest(source);
+            const name = `Lily's Money v${original.header.version.join(".")} ${suffix}`;
+            assert.equal(path.basename(deployed), folderName);
+            assert.deepEqual(readManifest(deployed), { ...original, header: { ...original.header, name } });
+            assert.deepEqual(readManifest(path.join(fakeProject, "addon", path.basename(source))), original);
+        }
+    };
     const child = spawn(process.execPath, [path.join(projectTools, "watch.mjs"), "--minecraft-path", mcRoot], {
         cwd: fakeProject,
         stdio: ["ignore", "pipe", "pipe"],
@@ -55,8 +68,7 @@ test("watch replaces existing packs, creates missing packs, and only re-syncs on
             fs.readFileSync(path.join(devBp, "scripts", "main.js"), "utf8"),
             fs.readFileSync(path.join(BP, "scripts", "main.js"), "utf8"),
         );
-        assert.equal(fs.readFileSync(path.join(devBp, "manifest.json"), "utf8"), fs.readFileSync(path.join(BP, "manifest.json"), "utf8"));
-        assert.ok(fs.existsSync(path.join(devRp, "manifest.json")));
+        assertDebugCopies();
         assert.ok(fs.existsSync(path.join(devRp, "ui", "server_form.json")));
         assert.ok(fs.existsSync(path.join(mcRoot, "development_behavior_packs", "UnrelatedPack", "keep.txt")));
         await wait(800);
@@ -77,9 +89,35 @@ test("watch replaces existing packs, creates missing packs, and only re-syncs on
         fs.rmSync(resource);
         await until(() => numberOfSyncs() >= 4);
         assert.ok(!fs.existsSync(path.join(devRp, "WATCH-TEST.txt")));
+        assertDebugCopies();
     } finally {
         child.kill();
         await wait(200);
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test("watch upgrades matching old folders and refuses conflicting deployments before replacing either pack", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lilys-money-upgrade-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { bp, rp } = destinationPaths(root);
+    const oldBp = path.join(path.dirname(bp), "LilysMoney_BP_DEV");
+    const oldRp = path.join(path.dirname(rp), "LilysMoney_RP_DEV");
+
+    fs.cpSync(BP, oldBp, { recursive: true });
+    fs.cpSync(RP, oldRp, { recursive: true });
+    syncDevelopmentPacks(root);
+    assert.ok(!fs.existsSync(oldBp) && !fs.existsSync(oldRp));
+    const version = readManifest(BP).header.version.join(".");
+    assert.equal(readManifest(bp).header.name, `Lily's Money v${version} BP`);
+    assert.equal(readManifest(rp).header.name, `Lily's Money v${version} RP`);
+
+    const marker = path.join(bp, "untouched.txt");
+    fs.writeFileSync(marker, "keep");
+    fs.cpSync(RP, oldRp, { recursive: true });
+    assert.throws(() => syncDevelopmentPacks(root), /Both development copies exist/);
+    fs.writeFileSync(path.join(oldRp, "manifest.json"), JSON.stringify({ header: { uuid: "another-pack" } }));
+    assert.throws(() => syncDevelopmentPacks(root), /unrecognized development pack/);
+    assert.equal(readManifest(oldRp).header.uuid, "another-pack");
+    assert.equal(fs.readFileSync(marker, "utf8"), "keep");
 });

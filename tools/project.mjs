@@ -7,8 +7,8 @@ export const ADDON = path.join(ROOT, "addon");
 export const BP = path.join(ADDON, "bp");
 export const RP = path.join(ADDON, "rp");
 export const BUILDS = path.join(ROOT, "builds");
-export const BP_FOLDER_NAME = "LilysMoney_BP_DEV";
-export const RP_FOLDER_NAME = "LilysMoney_RP_DEV";
+export const BP_FOLDER_NAME = "Lilys Money BP [debug]";
+export const RP_FOLDER_NAME = "Lilys Money RP [debug]";
 
 export function readManifest(packPath) {
     const manifestPath = path.join(packPath, "manifest.json");
@@ -65,6 +65,26 @@ export function destinationPaths(mcRoot) {
     };
 }
 
+// Avoid loading the same UUID twice after upgrading from the old watch folders.
+function previousDeployment(source, destination, oldName) {
+    const oldPath = path.join(path.dirname(destination), oldName);
+    const uuid = readManifest(source).header.uuid;
+
+    for (const dir of [destination, oldPath]) {
+        if (!fs.existsSync(dir)) continue;
+        if (!fs.lstatSync(dir).isDirectory() || !uuid || readManifest(dir).header?.uuid !== uuid) {
+            throw new Error(`Refusing to replace an unrecognized development pack: ${dir}`);
+        }
+    }
+
+    if (!fs.existsSync(oldPath)) return;
+    if (fs.existsSync(destination)) {
+        throw new Error(`Both development copies exist. Move one outside Minecraft before syncing: ${oldPath} and ${destination}`);
+    }
+
+    return oldPath;
+}
+
 /** Replace the designated development pack directory, including any files from an older installation. */
 export function replaceDevelopmentPack(source, destination, type) {
     const expectedParent = type === "bp" ? "development_behavior_packs" : "development_resource_packs";
@@ -78,6 +98,11 @@ export function replaceDevelopmentPack(source, destination, type) {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.rmSync(destination, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
     fs.cpSync(source, destination, { recursive: true, force: true });
+
+    // Keep the debug marker in the folder name only. Minecraft reads header.name.
+    const manifest = readManifest(destination);
+    manifest.header.name = `Lily's Money v${manifest.header.version.join(".")} ${type.toUpperCase()}`;
+    fs.writeFileSync(path.join(destination, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
 
 export function syncDevelopmentPacks(mcRoot) {
@@ -90,6 +115,10 @@ export function syncDevelopmentPacks(mcRoot) {
     }
 
     const destinations = destinationPaths(mcRoot);
+    const oldBp = previousDeployment(BP, destinations.bp, "LilysMoney_BP_DEV");
+    const oldRp = previousDeployment(RP, destinations.rp, "LilysMoney_RP_DEV");
+    if (oldBp) fs.renameSync(oldBp, destinations.bp);
+    if (oldRp) fs.renameSync(oldRp, destinations.rp);
     replaceDevelopmentPack(BP, destinations.bp, "bp");
     replaceDevelopmentPack(RP, destinations.rp, "rp");
 
